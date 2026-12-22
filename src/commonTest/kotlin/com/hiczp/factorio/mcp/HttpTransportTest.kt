@@ -14,13 +14,66 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 
 class HttpTransportTest {
+    private suspend fun withDetachedServer(block: suspend (String) -> Unit) {
+        var attemptedAttach = false
+        val game = GameSession {
+            attemptedAttach = true
+            error("Detached requests must not open a game process")
+        }
+        val http = embeddedServer(CIO, host = "127.0.0.1", port = 0) { mcpHttp(createServer(game)) }
+        try {
+            http.startSuspend(wait = false)
+            val port = http.engine.resolvedConnectors().single().port
+            withTimeout(30_000) { block("http://127.0.0.1:$port/mcp") }
+            assertFalse(attemptedAttach)
+        } finally {
+            withContext(NonCancellable) { http.stopSuspend(0, 1000) }
+        }
+    }
+
+    @Test
+    fun allToolsAdvertisedAndGameCallsRejectedBeforeAttach() = runBlocking {
+        withDetachedServer { url ->
+            val client = McpHttpClient(url)
+            try {
+                client.initialize()
+                client.verifyDetachedTools()
+            } finally {
+                withContext(NonCancellable) { client.close() }
+            }
+        }
+    }
+
+    @Test
+    fun independentSessionsCanCloseAndReconnect() = runBlocking {
+        withDetachedServer { url ->
+            suspend fun cycle() {
+                val client = McpHttpClient(url)
+                try {
+                    client.initialize()
+                    val result = client.request("tools/list", requestId = 1_000).getValue("result").jsonObject
+                    assertTrue(result.getValue("tools").jsonArray.isNotEmpty())
+                    assertFalse(client.tool("status").toolValue().getValue("attached").jsonPrimitive.boolean)
+                } finally {
+                    withContext(NonCancellable) { client.close() }
+                }
+            }
+
+            repeat(12) { cycle() }
+            coroutineScope { List(4) { async { repeat(4) { cycle() } } }.awaitAll() }
+            cycle()
+        }
+    }
+
     @Test
     fun uiFieldSelectionReachesTheAdapterAndCollectionsChooseOnlyTheirSource() = runBlocking {
         val observed = mutableListOf<Set<UiField>>()
@@ -289,4 +342,52 @@ class HttpTransportTest {
     fun acceptanceClientRejectsHttpsBeforeCreatingAnEngine() {
         assertFailsWith<IllegalArgumentException> { McpHttpClient("https://127.0.0.1/mcp") }
     }
+}
+
+/** The same pre-attachment contract applies to an ephemeral server and a real client session. */
+internal suspend fun McpHttpClient.verifyDetachedTools() {
+    val advertised = request("tools/list").getValue("result").jsonObject.getValue("tools").jsonArray
+        .map { it.jsonObject.getValue("name").jsonPrimitive.content }
+    val probes = mapOf(
+        "ui_read" to buildJsonObject {},
+        "ui_action" to buildJsonObject {
+            put("action", "click")
+            put("selector", uiSelector("No such MCP acceptance widget"))
+        },
+        "screenshot" to buildJsonObject { put("format", "png") },
+        "set_rendering" to buildJsonObject { put("enabled", false) },
+        "input_bindings" to buildJsonObject {},
+        "world_overview" to buildJsonObject {},
+        "world_query" to buildJsonObject {
+            putJsonObject("query") { putJsonObject("selection") { put("kind", "player") } }
+        },
+        "chat_read" to buildJsonObject {},
+        "chat_send" to buildJsonObject { put("text", "MCP detached probe") },
+        "input" to buildJsonObject {
+            putJsonArray("timeline") {
+                addJsonObject {
+                    put("device", "keyboard")
+                    put("key", "C")
+                    put("tick", "0-1")
+                }
+            }
+        },
+    )
+    assertEquals(advertised.size, advertised.distinct().size)
+    assertEquals(probes.keys + setOf("status", "attach", "detach"), advertised.toSet())
+    tool("detach").toolValue()
+    assertFalse(tool("status").toolValue().getValue("attached").jsonPrimitive.boolean)
+    for ((name, arguments) in probes) {
+        val result = tool(name, arguments)
+        assertTrue(result.getValue("isError").jsonPrimitive.boolean, name)
+        val message = result.getValue("structuredContent").jsonObject.getValue("error").jsonPrimitive.content
+        assertTrue(
+            message.startsWith("Call attach before "),
+            "$name rejected a valid request for the wrong reason: $message",
+        )
+    }
+    assertTrue(tool("input", buildJsonObject { putJsonArray("timeline") {} }).getValue("isError").jsonPrimitive.boolean)
+    assertTrue(tool("attach").getValue("isError").jsonPrimitive.boolean)
+    assertTrue(tool("status", buildJsonObject { put("pid", 1) }).getValue("isError").jsonPrimitive.boolean)
+    assertFalse(tool("status").toolValue().getValue("attached").jsonPrimitive.boolean)
 }

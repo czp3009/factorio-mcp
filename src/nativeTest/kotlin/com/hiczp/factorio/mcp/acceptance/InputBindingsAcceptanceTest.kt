@@ -42,6 +42,9 @@ class InputBindingsAcceptanceTest {
                 for (row in rows) {
                     assertFalse("label" in row || "description" in row || "usage" in row)
                     assertNotNull(row.getValue("native_usage").jsonPrimitive.intOrNull)
+                    for (flag in listOf("native_contexts", "native_options")) {
+                        assertTrue(row.getValue(flag).jsonPrimitive.int in 0..255)
+                    }
                     if (row.getValue("custom").jsonPrimitive.boolean) {
                         for (flag in listOf("enabled", "enabled_while_spectating", "enabled_while_in_cutscene"))
                             assertNotNull(row.getValue(flag).jsonPrimitive.booleanOrNull)

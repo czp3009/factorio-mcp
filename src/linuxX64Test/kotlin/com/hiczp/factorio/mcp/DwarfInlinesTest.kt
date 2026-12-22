@@ -11,6 +11,22 @@ import platform.posix.getenv
 
 class DwarfInlinesTest {
     @Test
+    fun rangeOffsetCountIsBoundedByItsOwnContribution() {
+        // 65,537 entries and one end-of-list marker, followed by another contribution.
+        val header = byteArrayOf(13, 0, 4, 0, 5, 0, 8, 0, 1, 0, 1, 0)
+        val next = byteArrayOf(8, 0, 0, 0, 5, 0, 8, 0, 0, 0, 0, 0)
+        val bytes = header + ByteArray(65537 * 4 + 1) + next
+        val tables = DwarfRanges.contributions(BinaryView(bytes), true)
+        assertEquals(2, tables.size)
+        assertEquals(65537L, tables.first().count)
+        assertEquals(tables.first().end - 1, tables.first().entries)
+        bytes[8] = 2
+        assertFails { DwarfRanges.contributions(BinaryView(bytes), true) }
+        bytes.fill(-1, 8, 12)
+        assertFails { DwarfRanges.contributions(BinaryView(bytes), true) }
+    }
+
+    @Test
     fun resolvesNamedInlineRangesWithoutClassLayoutsInDwarf4And5() {
         val directory = checkNotNull(getenv("FACTORIO_MCP_TEST_NATIVE")).toKString()
         for (version in 4..5) MappedBinary("$directory/inline_fixture_$version").use { file ->

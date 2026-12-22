@@ -25,7 +25,7 @@ class InputAcceptanceTest {
     @Test
     fun dispatchTicksReplacementCancellationAndConcurrentObservations() = runBlocking {
         fun environment(name: String) = getenv(name)?.toKString()?.takeIf { it.isNotBlank() }
-        val serverLog = environment("FACTORIO_MCP_UI_SERVER_LOG") ?: return@runBlocking
+        val serverLog = checkNotNull(environment("FACTORIO_MCP_UI_SERVER_LOG"))
         val clientLog = checkNotNull(environment("FACTORIO_MCP_UI_CLIENT_LOG"))
         val pid = checkNotNull(environment("FACTORIO_MCP_TEST_PID")).toInt()
         val url = checkNotNull(environment("FACTORIO_MCP_ACCEPTANCE_URL"))

@@ -24,12 +24,13 @@ abstract class CheckTestPackageBoundaries : DefaultTask() {
     abstract val excludedPackages: SetProperty<String>
 
     @get:Input
-    abstract val requiredMarkers: SetProperty<String>
+    abstract val fixtureVariables: SetProperty<String>
 
     @TaskAction
     fun check() {
         val excluded = excludedPackages.get()
-        val markers = requiredMarkers.get()
+        val fixtureInputs = fixtureVariables.get()
+        val variables = Regex("""\bFACTORIO_MCP_(?:TEST|ACCEPTANCE|UI)_[A-Z0-9_]+\b""")
         val violations = mutableListOf<String>()
         for (file in sources.files.sortedBy { it.path }) {
             if (!file.isFile || file.extension != "kt") continue
@@ -42,8 +43,8 @@ abstract class CheckTestPackageBoundaries : DefaultTask() {
                 ?.substringBefore(';')
                 .orEmpty()
             if (packageName in excluded) continue
-            for (marker in markers) {
-                if (marker in text) {
+            for (marker in variables.findAll(text).map { it.value }.distinct()) {
+                if (marker !in fixtureInputs) {
                     violations += "$file: $marker outside ${excluded.joinToString(" or ")}"
                 }
             }

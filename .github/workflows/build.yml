@@ -184,6 +184,9 @@ jobs:
           name: tests-${{ matrix.id }}
           path: |
             build/reports/tests/
+            build/reports/manual-tests/${{ matrix.target }}.txt
+            build/tmp/test*Stdio/*.jsonl
+            build/tmp/test*Stdio/*.stderr
             build/test-results/
             build/native-tests/**/Testing/Temporary/
             build/reports/npm/${{ matrix.target }}/*.log

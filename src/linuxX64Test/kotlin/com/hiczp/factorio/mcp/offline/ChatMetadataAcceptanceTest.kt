@@ -29,9 +29,11 @@ class ChatMetadataAcceptanceTest {
             assertEquals(metadata.action.type.toUInt(), config.actionType)
             assertEquals(metadata.action.size.toUInt(), config.actionSize)
             assertEquals(metadata.string.layout.size.toUInt(), config.stringSize)
-            val original = config.constructAction
+            assertEquals(metadata.action.discriminator.toUInt(), config.typeOffset)
+            assertEquals(metadata.action.payload.toUInt(), config.payloadOffset)
+            val original = config.destroyAction
             metadata.writeTo(config, 0x100000)
-            assertEquals(original + 0x100000u, config.constructAction)
+            assertEquals(original + 0x100000u, config.destroyAction)
             assertFails { metadata.writeTo(config, -8) }
             println(
                 "Verified complete native chat configuration: ${metadata.action}, " +

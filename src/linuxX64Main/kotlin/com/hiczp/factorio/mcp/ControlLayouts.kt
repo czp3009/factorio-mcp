@@ -16,7 +16,7 @@ internal data class ControlLayouts(
     val modifiers: ControlModifiers,
     val linked: Long,
     val prototype: ControlPrototype,
-    val gui: NativeAccessor,
+    val flags: ControlFlags,
     val usage: ControlUsage,
     val emptyKind: Int,
     val mouseKind: Int,
@@ -30,8 +30,8 @@ internal data class ControlLayouts(
         require(
             size in 16..4096 &&
                 slots.values.size == 2 &&
-                gui.width == 1 &&
-                gui.maximum in setOf(1UL, 255UL)
+                flags.contexts in 0 until size && flags.options in 0 until size &&
+                flags.contexts != flags.options
         )
         require(setOf(emptyKind, mouseKind, wheel.kind, slots.keyboardType.toInt()).size == 4)
     }
@@ -84,8 +84,8 @@ internal data class ControlLayouts(
         output.nameLength = names.nameSize.toUInt()
         output.linked = linked.toUInt()
         output.custom = prototype.member.toUInt()
-        output.gui = gui.offset.toUInt()
-        output.guiMask = gui.mask.toUInt()
+        output.contexts = flags.contexts.toUInt()
+        output.options = flags.options.toUInt()
         output.usage = usage.field.toUInt()
         slots.values.forEachIndexed { index, value -> output.slots[index] = value.toUInt() }
         output.type = slots.type.toUInt()
@@ -149,10 +149,11 @@ internal data class ControlLayouts(
         val controls =
             source.controls.readObservationRecords<FmLinuxControl, ControlSnapshot>(source.count, readMemory) { row ->
                 require(
-                    listOf(row.custom, row.enabled, row.spectating, row.cutscene, row.gui).all {
+                    listOf(row.custom, row.enabled, row.spectating, row.cutscene).all {
                         it <= 1u
                     }
                 )
+                require(row.contexts <= 255u && row.options <= 255u)
                 ControlSnapshot(
                     identity(row.id).also { require(it.isNotEmpty()) },
                     identity(row.linked).takeIf { it.isNotEmpty() },
@@ -161,7 +162,8 @@ internal data class ControlLayouts(
                     if (row.custom != 0u) row.enabled != 0u else null,
                     if (row.custom != 0u) row.spectating != 0u else null,
                     if (row.custom != 0u) row.cutscene != 0u else null,
-                    row.gui != 0u,
+                    row.contexts.toInt(),
+                    row.options.toInt(),
                     row.usage,
                     bindings(row.bindings),
                     bindings(row.effective),
@@ -213,21 +215,14 @@ internal data class ControlLayouts(
                         val slots = ControlSlots.resolve(image, size, debug)
                         val extent = slots.values.minOf { size - it }
                         val modifiers = ControlModifiers.resolve(image, extent)
-                        val linked =
-                            listOf(
-                                    LinkedReceiverPrefix.resolve(image, ControlEntries.ACTIVE, size)
-                                        .member,
-                                    SysVMemberCalls.direct(
-                                        image,
-                                        ControlEntries.TRIGGERED,
-                                        ControlEntries.TRIGGERED,
-                                        size,
-                                    ),
-                                )
-                                .distinct()
-                                .single()
+                        val active = LinkedReceiverPrefix.resolve(image, ControlEntries.ACTIVE, size)
+                        val triggered = LinkedReceiverPrefix.resolve(image, ControlEntries.TRIGGERED, size)
+                        require(active.member == triggered.member) {
+                            "Active and triggered controls use different linked owners"
+                        }
+                        val linked = active.member
                         val prototype = ControlPrototype.resolve(image, size, debug)
-                        val gui = ControlGuiFlag.resolve(image, size)
+                        val flags = ControlFlags.resolve(image, size)
                         val usage = ControlUsage.resolve(image, size)
                         val string = NativeStringLayout.resolve(image)
                         val empty =
@@ -287,7 +282,7 @@ internal data class ControlLayouts(
                             modifiers,
                             linked,
                             prototype,
-                            gui,
+                            flags,
                             usage,
                             empty,
                             mouse,

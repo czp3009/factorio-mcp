@@ -602,8 +602,8 @@ extern "C" void fm_after_gui_logic(void *receiver, uintptr_t caller) noexcept {
                                 wire.actionType,
                                 reinterpret_cast<void (*)(void *)>(wire.constructString),
                                 reinterpret_cast<void *(*)(void *, const char *, size_t)>(wire.assignString),
-                                reinterpret_cast<void (*)(void *)>(wire.destroyString),
-                                reinterpret_cast<void (*)(void *, uint32_t, const void *)>(wire.constructAction),
+                                wire.typeOffset,
+                                wire.payloadOffset,
                                 reinterpret_cast<void (*)(void *)>(wire.destroyAction),
                                 reinterpret_cast<void (*)(const void *, void *)>(wire.submit)};
         ChatAdmission admission(wire.admission, &shared->cancel);

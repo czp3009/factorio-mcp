@@ -8,6 +8,16 @@ class DestructorPrefixExtentTest {
     private val prefix = "55 48 89 e5 53 48 89 fb 48 8d 05 71 00 00 00 48 89 07 48 8b 5f 58 48 85 db 74 05 e8 00 01 00 00 5b 5d c3"
 
     @Test
+    fun tracksTheSavedReceiverAcrossAnEmbeddedMemberDestructor() {
+        val member = prefix.replace("48 8b 5f 58", "48 83 c7 68 e8 00 01 00 00 48 8b 5b 58")
+        fun analyze(code: String) = DestructorPrefixExtent.analyze(machineCode(code), 0x1000, 0x1080)
+        assertEquals(96L, analyze(member))
+        assertFails { analyze(member.replace("48 8b 5b 58", "48 8b 5f 58")) }
+        assertFails { analyze(member.replace("48 83 c7 68", "48 83 c7 04")) }
+        assertFails { analyze(member.replace("e8 00 01 00 00", "ff d0")) }
+    }
+
+    @Test
     fun derivesReadablePrefixFromMatchingVptrAndOriginalReceiver() {
         assertEquals(96L, DestructorPrefixExtent.analyze(machineCode(prefix), 0x1000, 0x1080))
         assertEquals(96L, DestructorPrefixExtent.analyze(machineCode(prefix.replace("48 8b 5f 58", "48 8b 5b 58")), 0x1000, 0x1080))

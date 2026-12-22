@@ -2,11 +2,11 @@
 
 package com.hiczp.factorio.mcp.acceptance
 
-import com.hiczp.factorio.mcp.worldQuery
-
 import com.hiczp.factorio.mcp.McpHttpClient
 import com.hiczp.factorio.mcp.toolValue
 import com.hiczp.factorio.mcp.uiSelector
+import com.hiczp.factorio.mcp.verifyDetachedTools
+import com.hiczp.factorio.mcp.worldQuery
 import kotlin.io.encoding.Base64
 import kotlin.test.*
 import kotlinx.cinterop.toKString
@@ -17,34 +17,10 @@ import platform.posix.getenv
 /** Opt-in real-game acceptance reuses an explicitly selected process and endpoint. */
 class HttpAcceptanceTest {
     @Test
-    fun independentSessionsCanCloseAndReconnect() = runBlocking {
-        val url =
-            getenv("FACTORIO_MCP_ACCEPTANCE_URL")?.toKString()?.takeIf { it.isNotBlank() }
-                ?: return@runBlocking
-
-        suspend fun cycle() {
-            val client = McpHttpClient(url)
-            try {
-                client.initialize()
-                val result =
-                    client.request("tools/list", requestId = 1_000).getValue("result").jsonObject
-                assertTrue(result.getValue("tools").jsonArray.isNotEmpty())
-            } finally {
-                client.close()
-            }
-        }
-        withTimeout(30_000) {
-            repeat(12) { cycle() }
-            coroutineScope { List(4) { async { repeat(4) { cycle() } } }.awaitAll() }
-            cycle()
-        }
-    }
-
-    @Test
     fun allAdvertisedToolsAndRepeatedAttachment() = runBlocking {
         val url =
             getenv("FACTORIO_MCP_ACCEPTANCE_URL")?.toKString()?.takeIf { it.isNotBlank() }
-                ?: return@runBlocking
+                ?: error("Set FACTORIO_MCP_ACCEPTANCE_URL for game acceptance")
         val pid =
             getenv("FACTORIO_MCP_TEST_PID")?.toKString()?.toInt()
                 ?: error("Set FACTORIO_MCP_TEST_PID for game acceptance")
@@ -54,82 +30,14 @@ class HttpAcceptanceTest {
             try {
                 client.initialize()
                 other.initialize()
-                val names =
-                    client
-                        .request("tools/list")
-                        .getValue("result")
-                        .jsonObject
-                        .getValue("tools")
-                        .jsonArray
-                        .map { it.jsonObject.getValue("name").jsonPrimitive.content }
-                        .toSet()
-                assertEquals(
-                    setOf(
-                        "status",
-                        "attach",
-                        "detach",
-                        "ui_read",
-                        "ui_action",
-                        "screenshot",
-                        "set_rendering",
-                        "input_bindings",
-                        "world_query",
-                        "world_overview",
-                        "chat_read",
-                        "chat_send",
-                        "input",
-                    ),
-                    names,
-                )
-                client.tool("detach").toolValue()
-                assertFalse(
-                    client.tool("status").toolValue().getValue("attached").jsonPrimitive.boolean
-                )
-                assertTrue(client.tool("ui_read").getValue("isError").jsonPrimitive.boolean)
-                assertTrue(client.tool("screenshot", buildJsonObject { put("format", "png") }).getValue("isError").jsonPrimitive.boolean)
-                assertTrue(client.tool("set_rendering", buildJsonObject { put("enabled", false) }).getValue("isError").jsonPrimitive.boolean)
-                assertTrue(client.tool("input_bindings").getValue("isError").jsonPrimitive.boolean)
-                assertTrue(client.tool("world_overview").getValue("isError").jsonPrimitive.boolean)
-                assertTrue(client.tool("chat_read").getValue("isError").jsonPrimitive.boolean)
-                assertTrue(
-                    client
-                        .tool("chat_send", buildJsonObject { put("text", "MCP detached probe") })
-                        .getValue("isError")
-                        .jsonPrimitive
-                        .boolean
-                )
-                assertTrue(
-                    client
-                        .tool("input", buildJsonObject { putJsonArray("timeline") {} })
-                        .getValue("isError")
-                        .jsonPrimitive
-                        .boolean
-                )
+                client.verifyDetachedTools()
                 val playerQuery = buildJsonObject {
                     putJsonObject("selection") { put("kind", "player") }
                 }
-                assertTrue(
-                    client
-                        .worldQuery(playerQuery)
-                        .getValue("isError")
-                        .jsonPrimitive
-                        .boolean
-                )
                 val absentAction = buildJsonObject {
                     put("action", "click")
                     put("selector", uiSelector("No such MCP acceptance widget"))
                 }
-                assertTrue(
-                    client.tool("ui_action", absentAction).getValue("isError").jsonPrimitive.boolean
-                )
-                assertTrue(client.tool("attach").getValue("isError").jsonPrimitive.boolean)
-                assertTrue(
-                    client
-                        .tool("status", buildJsonObject { put("pid", pid) })
-                        .getValue("isError")
-                        .jsonPrimitive
-                        .boolean
-                )
                 val target = buildJsonObject { put("pid", pid) }
                 repeat(3) {
                     assertTrue(

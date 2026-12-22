@@ -9,7 +9,6 @@ internal class ChatMetadata private constructor(
     val admission: ChatAdmissionMetadata,
     val action: ChatActionCall,
     val string: ChatStringEntries,
-    private val construct: ElfImage.Symbol,
     private val destroy: ElfImage.Symbol,
     private val submit: ElfImage.Symbol,
     val evidence: ElfEvidence,
@@ -31,8 +30,8 @@ internal class ChatMetadata private constructor(
         admission.layout.writeTo(output.admission, bias)
         output.constructString = relocated(string.construct)
         output.assignString = relocated(string.assign)
-        output.destroyString = relocated(string.layout.destructor)
-        output.constructAction = relocated(construct)
+        output.typeOffset = action.discriminator.toUInt()
+        output.payloadOffset = action.payload.toUInt()
         output.destroyAction = relocated(destroy)
         output.submit = relocated(submit)
         output.stringSize = string.layout.size.toUInt()
@@ -43,30 +42,21 @@ internal class ChatMetadata private constructor(
     companion object {
         fun resolve(image: ElfImage): ChatMetadata {
             val admission = ChatAdmissionMetadata.resolve(image)
-            val pointers = mutableMapOf<Long, Long>()
             val (resolved, readonly) = image.withReadonlyEvidence {
                 image.withFunctionEvidence {
-                    val action = ChatActionCall.resolve(image)
-                    val type = ChatActionHeader.resolve(image, action.size)
                     val string = ChatStringEntries.resolve(image)
-                    val rtti = ChatPayloadType.resolve(image, action.type)
-                    val payload = ChatActionPayload.resolve(image, action.size, type, string.layout)
-                    val indexed = ChatStringCopy.verify(image, action.size, payload, string.layout)
-                    ChatConstructorFrame.verify(image, action.size, indexed + rtti.access)
-                    ChatActionDestruction.verify(image, action, type, payload, string.layout)
+                    val action = ChatActionCall.resolve(image, string.layout)
+                    ChatActionDestruction.verify(image, action, string.layout)
                     ChatSubmitArguments.verify(
                         image,
                         admission.layout.player,
                         action.size,
-                        type,
-                        payload,
+                        action.discriminator,
+                        action.payload,
                         string.layout.size
                     )
-                    pointers[rtti.slot] = rtti.typeInfo
-                    pointers[rtti.typeInfo + 8] = rtti.typeName
                     ChatMetadata(
                         admission, action, string,
-                        image.symbol("_ZN11InputActionC2E15InputActionTypeRKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"),
                         image.symbol("_ZN11InputAction12destroyValueEv"),
                         image.symbol("_ZNK6Player15sendToListenersEO11InputAction"),
                         ElfEvidence(emptyList(), emptyList(), emptyMap(), emptyMap())
@@ -75,8 +65,8 @@ internal class ChatMetadata private constructor(
             }
             val metadata = resolved.first
             return ChatMetadata(
-                admission, metadata.action, metadata.string, metadata.construct, metadata.destroy,
-                metadata.submit, ElfEvidence(resolved.second, readonly, pointers, emptyMap())
+                admission, metadata.action, metadata.string, metadata.destroy,
+                metadata.submit, ElfEvidence(resolved.second, readonly, emptyMap(), emptyMap())
             )
         }
     }

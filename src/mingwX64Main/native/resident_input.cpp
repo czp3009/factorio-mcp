@@ -14,7 +14,7 @@ std::vector<InputEntry> readEntries(const Symbols &symbols, const FmInputTask &w
             require(entry.code >= 1 && entry.code <= 5, "Invalid logical mouse button");
             const auto address = symbols.address[mouseSymbols[entry.code - 1]];
             require(address, "Mouse button adapter is unavailable");
-            memcpy(&entry.code, reinterpret_cast<const void *>(address + symbols.controls.mouseValue),
+            memcpy(&entry.code, reinterpret_cast<const void *>(address + symbols.mouseValue),
                    sizeof(entry.code));
         }
     }

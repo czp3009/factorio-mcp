@@ -2,7 +2,7 @@ package com.hiczp.factorio.mcp
 
 import com.hiczp.factorio.mcp.X64Instructions.*
 
-/** A destructor's original-receiver reads before any call or branch prove a minimum prefix, never sizeof. */
+/** A destructor's original-receiver reads before branching prove a minimum prefix, never sizeof. */
 internal object DestructorPrefixExtent {
     fun resolve(image: ElfImage, encodedType: String): Long {
         val identity = ItaniumType.resolve(image, encodedType)
@@ -44,7 +44,18 @@ internal object DestructorPrefixExtent {
         val installedSecondary = mutableSetOf<Long>()
         var minimumExtent = 0L
         for (instruction in flow.instructions) {
-            if (instruction.operation in listOf(Operation.CALL, Operation.JMP, Operation.JCC, Operation.RET)) break
+            if (instruction.operation in listOf(Operation.JMP, Operation.JCC, Operation.RET)) break
+            if (instruction.operation == Operation.CALL) {
+                if (minimumExtent > 8) break
+                // A member destructor may precede the first field load. Only continue after a
+                // direct call on a distinct embedded member, with all vptr stores accounted for.
+                val receiver = arguments.register(instruction.offset, 7)
+                require(installed && installedSecondary == secondary.keys &&
+                    instruction.destination is Immediate && receiver?.argument == 7 &&
+                    receiver.offset in ((secondary.keys.maxOrNull() ?: 0L) + 8)..65535)
+                addresses.fill(null)
+                continue
+            }
             val destination = instruction.destination
             val source = instruction.source
             if (source is Memory && instruction.operation != Operation.LEA) {
@@ -91,7 +102,7 @@ internal object DestructorPrefixExtent {
                 "Unsupported destructor prefix operation"
             }
         }
-        require(installed && minimumExtent > 8) { "Destructor has no independent receiver member load before dispatch" }
+        require(installed && minimumExtent > 8) { "Destructor has no independent receiver member load before branching" }
         require(installedSecondary.all { it <= minimumExtent - 8 })
         return minimumExtent
     }

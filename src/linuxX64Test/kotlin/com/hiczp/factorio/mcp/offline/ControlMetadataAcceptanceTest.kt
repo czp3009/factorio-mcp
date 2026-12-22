@@ -35,7 +35,7 @@ class ControlMetadataAcceptanceTest {
             }
             println("Verified control registry ${metadata.registry.name}, extent ${metadata.size}, ${metadata.names}")
             println("Verified keyboard/mouse slots ${metadata.slots}, modifiers ${metadata.modifiers}")
-            println("Verified custom prototype ${metadata.prototype}, GUI ${metadata.gui}, raw usage ${metadata.usage}")
+            println("Verified custom prototype ${metadata.prototype}, flags ${metadata.flags}, raw usage ${metadata.usage}")
             println("Verified empty kind ${metadata.emptyKind}, mouse kind ${metadata.mouseKind}: ${metadata.mouseNames}")
             println("Verified wheel codes ${metadata.wheel}; $reads loaded-evidence ranges")
         }

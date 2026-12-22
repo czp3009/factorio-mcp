@@ -1,0 +1,75 @@
+# Phase, host target and exact method in com.hiczp.factorio.mcp.acceptance.
+# Start with docs/testing/prepare.md. See docs/testing/run.md for order, repetitions and cleanup.
+# Installed-file checks are discovered separately from the entire offline package.
+
+preflight      linuxX64  FrontendReadinessAcceptanceTest.verifiesTheActiveMainLoopAndReleasesTheTrace
+preflight      linuxX64  GraphicsLoadedAcceptanceTest.matchesSelectedProcessGraphicsEvidence
+preflight      linuxX64  InputSourceMetadataAcceptanceTest.verifiesSelectedProcessEvidence
+preflight      linuxX64  UiKeyMetadataAcceptanceTest.composesAndRelocatesLiveKeyboardConfiguration
+preflight      linuxX64  ViewLifetimeMetadataAcceptanceTest.verifiesSelectedProcessEvidence
+preflight      mingwX64  DebugMetadataAcceptanceTest.inputMetadataResolvesFromTheLoadedTarget
+
+menu           linuxX64  UiClickAcceptanceTest.opensAndClosesASelectedMenuWithoutOsInput
+menu           linuxX64  WorldQueryAdmissionAcceptanceTest.rejectsMissingWorldAndKeepsTheAttachmentUsable
+
+session        both      HttpAcceptanceTest.allAdvertisedToolsAndRepeatedAttachment
+session        both      InputBindingsAcceptanceTest.readsKeyboardMouseBindingsWithPortableFilteringAndPagination
+session        both      UiReadAcceptanceTest.readsBoundedPortableUiAndReattachesTheResident
+
+chat           both      ChatReadAcceptanceTest.observesSubmittedTextAndAdvancesNativeTickOffset
+chat           both      ChatSendAcceptanceTest.submitsOriginalMessageAndRejectsCommandsWithoutLosingAttachment
+
+ui-world       both      ExpandedQueryAcceptanceTest.expandedReadsAndChatPreserveAuthoritativeMultiplayerState
+ui-world       both      ReadLimitAcceptanceTest.finiteReadsAreCompleteAndUnsignedEntityLookupReachesTheGame
+ui-world       both      RelatedWorldQueryAcceptanceTest.inventoriesCatalogsForceRecipesAndUiReadsPreserveSynchronization
+ui-world       both      UiActionAcceptanceTest.nativeGesturesHaveIndependentAuthoritativeEffectsAndFullCrc
+ui-world       both      UiIconAcceptanceTest.readsStructuredReferencesAndOriginalLuaSpritePaths
+ui-world       both      UiIdentityAcceptanceTest.nativeItemAndQualityValuesMatchAuthoritativeFixtureAndKeepFullCrc
+ui-world       both      UiKeyAcceptanceTest.observesSelectedAndFocusedKeyEffectsAndReleasedModifiers
+ui-world       both      UiNumberAcceptanceTest.comparesNativeNumberInterfaceWithExistingLuaGuiElements
+ui-world       both      UiResourceAcceptanceTest.readsRetainedImageIdentityWithoutFramesOrScripts
+ui-world       both      UiResourceAcceptanceTest.readsLowerHudAndNavigatesTipsThroughLiveWidgets
+ui-world       both      UiResourceAcceptanceTest.readsRegisteredHudIconsAndStoredTooltipsWithoutHovering
+ui-world       both      UiTextAcceptanceTest.replacesUnicodeAndEmptyTextThenRestoresTheField
+ui-world       both      ViewportAcceptanceTest.readsNativeBoundsAndUsesThemForDefaultAndExplicitAreas
+ui-world       both      WorldOverviewAcceptanceTest.viewportEntitiesMatchDetailedQueriesAndPreserveSynchronization
+ui-world       both      WorldQueryAcceptanceTest.boundedApiReadsPreserveWorldStateAndRecoverAfterErrors
+ui-world       both      WorldQueryExpansionAcceptanceTest.batchesCatalogsAndNativePathsRemainPassiveOnTheAuthoritativeWorld
+
+windows-ui     mingwX64  MouseMotionAcceptanceTest.heldMotionMovesWidgetsAndCancellationDiscardsFuturePoints
+windows-ui     mingwX64  UiFlowAcceptanceTest.widgetEventsReachServerAndSurviveRecreation
+
+input          both      BlueprintMotionAcceptanceTest.copySelectionAndContinuousBlueprintPlacementReachTheServer
+input          both      InputAcceptanceTest.dispatchTicksReplacementCancellationAndConcurrentObservations
+input          both      InputTimelineAcceptanceTest.overlapsDwellRotationProjectionAndFailureCleanup
+input          both      PlayerContextAcceptanceTest.relatedCharactersVehiclesQuickbarAndResearchPreserveNativeState
+input          both      TrainUiAcceptanceTest.scheduleEditsSurviveRemoteViewAndReachTheAuthoritativeServer
+input          both      WheelInputAcceptanceTest.wheelIsOneImpulseForWorldZoom
+
+properties     linuxX64  ProgressDirectionAcceptanceTest.readsNativeDirectionInCompleteAndSelectedSnapshotsAfterReattachment
+properties     linuxX64  SwitchStateAcceptanceTest.readsNativeSwitchIdentifiersAfterReattachment
+
+capacity       both      QueryCapacityAcceptanceTest.readsLargeSingleObservationsAndPagesStableCollections
+capacity       both      QueryCapacityAcceptanceTest.verifiesMultiplayerMovementReleaseAndLaterFullCrc
+capacity       both      WorldQueryContractAcceptanceTest.chatTextSlicesKeepNativeMessageWatermarksAndOriginalUnicode
+capacity       both      WorldQueryContractAcceptanceTest.completeValuesDepthBoundsAndCollectionPagesRetainTheirDistinctMeanings
+
+single         both      LoadedWorldQueryAcceptanceTest.readsBoundedValuesAndRecoversAfterNativeLuaError
+single         both      PauseStatusAcceptanceTest.observesNativePauseAcrossMenuRoundTrips
+single         both      TimedInputSmokeAcceptanceTest.routesConfiguredMovementAndReleasesBeforeCompletion
+
+graphics-key   linuxX64  GraphicsKeyHookAcceptanceTest.validatesGraphicsAfterKeyboardHookAdmission
+
+connection     both      UiNativeMetadataAcceptanceTest.readsConnectionPrototypeIdentityThroughSelectors
+
+graph          both      UiNativeMetadataAcceptanceTest.readsStoredGraphAndPagesOnlyRequestedSamples
+
+achievement    both      UiNativeMetadataAcceptanceTest.readsAchievementIdentityStateDescriptionsAndProgress
+
+render         both      RenderingControlAcceptanceTest.stopsAndResumesWithoutWindowEventsAcrossDetach
+render         both      ScreenshotAcceptanceTest.capturesJpgWithQualityAndHeightLimitedFrames
+render         both      ScreenshotAcceptanceTest.capturesConsecutivePngFramesAndDetaches
+
+suspended      both      ScreenshotAcceptanceTest.suspendedRenderingRejectsRepeatedCapturesAndAllowsObservations
+
+minimized      both      RenderingControlAcceptanceTest.enablingPreservesNativeMinimizationPolicy

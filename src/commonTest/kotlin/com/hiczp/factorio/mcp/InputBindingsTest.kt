@@ -63,7 +63,8 @@ class InputBindingsTest {
             if (linked) false else null,
             if (linked) true else null,
             if (linked) false else null,
-            true,
+            3,
+            129,
             -77,
             listOf(unbound),
             if (linked) listOf(key) else listOf(unbound),
@@ -76,7 +77,8 @@ class InputBindingsTest {
             setOf(
                 "id",
                 "custom",
-                "gui_input",
+                "native_contexts",
+                "native_options",
                 "native_usage",
                 "enabled",
                 "enabled_while_spectating",
@@ -89,6 +91,8 @@ class InputBindingsTest {
             ),
             row.keys,
         )
+        assertEquals(3, row.getValue("native_contexts").jsonPrimitive.int)
+        assertEquals(129, row.getValue("native_options").jsonPrimitive.int)
         assertEquals(-77, row.getValue("native_usage").jsonPrimitive.int)
         assertEquals(false, row.getValue("enabled").jsonPrimitive.boolean)
         assertTrue(row.getValue("has_binding").jsonPrimitive.boolean)

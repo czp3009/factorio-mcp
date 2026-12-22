@@ -162,6 +162,7 @@ static void performAction(void *root, void *gui) {
     const auto &layout = symbols.events;
     alignas(16) unsigned char event[256]{};
     if (action.kind == 1) {
+        require(symbols.timedInput.supported, "Input event adapter is unavailable");
         const auto &node = observations.nodes[selected];
         require(node.width > 0 && node.height > 0, "Widget has no interaction area");
         field<int>(event, layout.mouseX, int((node.width - 1) * action.x));
@@ -211,7 +212,7 @@ static void performAction(void *root, void *gui) {
             const Symbol mouseSymbol = action.button == 1 ? MouseRight : action.button == 2 ? MouseMiddle : MouseLeft;
             uint32_t mouseCode{};
             memcpy(&mouseCode,
-                   reinterpret_cast<const void *>(symbols.address[mouseSymbol] + symbols.controls.mouseValue),
+                   reinterpret_cast<const void *>(symbols.address[mouseSymbol] + symbols.mouseValue),
                    sizeof(mouseCode));
             stateButton({InputDevice::Mouse, mouseCode}, true);
             for (unsigned i = 0; i < 5; ++i) {

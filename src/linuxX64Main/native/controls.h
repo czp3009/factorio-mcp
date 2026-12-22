@@ -18,8 +18,7 @@ typedef struct FmLinuxControlsLayout {
     uint32_t nameLength;
     uint32_t linked;
     uint32_t custom;
-    uint32_t gui;
-    uint32_t guiMask;
+    uint32_t contexts, options;
     uint32_t usage;
     uint32_t slots[2];
     uint32_t type;
@@ -45,7 +44,7 @@ typedef struct FmLinuxControl {
     uint32_t enabled;
     uint32_t spectating;
     uint32_t cutscene;
-    uint32_t gui;
+    uint32_t contexts, options;
     int32_t usage;
     FmLinuxBinding bindings[2];
     FmLinuxBinding effective[2];

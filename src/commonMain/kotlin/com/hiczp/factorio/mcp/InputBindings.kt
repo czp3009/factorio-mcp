@@ -30,7 +30,8 @@ internal data class ControlSnapshot(
     val enabled: Boolean?,
     val spectating: Boolean?,
     val cutscene: Boolean?,
-    val gui: Boolean,
+    val nativeContexts: Int,
+    val nativeOptions: Int,
     val nativeUsage: Int,
     val bindings: List<BindingSnapshot>,
     val effective: List<BindingSnapshot>,
@@ -38,7 +39,8 @@ internal data class ControlSnapshot(
     fun json() = buildJsonObject {
         put("id", id)
         put("custom", custom)
-        put("gui_input", gui)
+        put("native_contexts", nativeContexts)
+        put("native_options", nativeOptions)
         put("native_usage", nativeUsage)
         enabled?.let { put("enabled", it) }
         spectating?.let { put("enabled_while_spectating", it) }

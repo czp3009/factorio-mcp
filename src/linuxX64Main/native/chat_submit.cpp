@@ -19,10 +19,12 @@ int ChatSubmitCommand::start(const ChatSubmitConfig &config, const char *text, s
     started_ = true;
     if (!resolve || !text || !size || size > FM_LINUX_CHAT_BYTES ||
         std::memchr(text, 0, size) || std::memchr(text, '\r', size) || std::memchr(text, '\n', size) ||
-        !config.stringSize || config.stringSize > sizeof(string_) ||
-        !config.actionSize || config.actionSize > sizeof(action_) || config.actionType > UINT16_MAX ||
-        !config.constructString || !config.assignString || !config.destroyString ||
-        !config.constructAction || !config.destroyAction || !config.submit) {
+        !config.stringSize || config.stringSize > FM_LINUX_CHAT_STRING_BYTES ||
+        config.actionSize > sizeof(action_) || config.actionType > UINT16_MAX ||
+        config.payloadOffset > config.actionSize || config.stringSize > config.actionSize - config.payloadOffset ||
+        config.payloadOffset % alignof(void *) || config.payloadOffset < sizeof(uint16_t) ||
+        config.typeOffset > config.payloadOffset - sizeof(uint16_t) ||
+        !config.constructString || !config.assignString || !config.destroyAction || !config.submit) {
         finished_ = true;
         return record(EINVAL);
     }
@@ -44,17 +46,17 @@ int ChatSubmitCommand::start(const ChatSubmitConfig &config, const char *text, s
     };
     try {
         if (permitted()) {
-            config_.constructString(string_);
-            stringOwned_ = true;
-            config_.assignString(string_, text, size);
-            if (permitted()) {
-                config_.constructAction(action_, config_.actionType, string_);
-                actionOwned_ = true;
-                if (void *player = permitted()) {
-                    submitEntered_ = true;
-                    config_.submit(player, action_);
-                    submitReturned_ = true;
-                }
+            const auto type = static_cast<uint16_t>(config_.actionType);
+            std::memcpy(action_ + config_.typeOffset, &type, sizeof(type));
+            // The game writes the player's index on submission. The action owns the string immediately.
+            auto *payload = action_ + config_.payloadOffset;
+            config_.constructString(payload);
+            actionOwned_ = true;
+            config_.assignString(payload, text, size);
+            if (void *player = permitted()) {
+                submitEntered_ = true;
+                config_.submit(player, action_);
+                submitReturned_ = true;
             }
         }
     } catch (...) {
@@ -75,17 +77,7 @@ int ChatSubmitCommand::cleanup() {
             record(EFAULT);
         }
     }
-    // The constructed action owns its copied/moved payload; it must not borrow the source string.
-    if (stringOwned_ && !stringDestroyEntered_) {
-        stringDestroyEntered_ = true;
-        try {
-            config_.destroyString(string_);
-            stringOwned_ = false;
-        } catch (...) {
-            record(EFAULT);
-        }
-    }
-    finished_ = !actionOwned_ && !stringOwned_;
+    finished_ = !actionOwned_;
     return failure_;
 }
 

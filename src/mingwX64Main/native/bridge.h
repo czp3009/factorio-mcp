@@ -109,7 +109,7 @@ typedef struct FmBinding {
 } FmBinding;
 
 typedef struct FmControl {
-    int32_t custom, enabled, spectating, cutscene, gui, usage;
+    int32_t custom, enabled, spectating, cutscene, contexts, options, usage;
     char id[256], linked[256], bindingOwner[256];
     FmBinding bindings[2], effective[2];
     uint32_t mouseCodes[5];
@@ -230,9 +230,9 @@ typedef struct EventLayout {
 } EventLayout;
 
 typedef struct ControlLayout {
-    uint32_t first, last, slots[2], key, value, linked, custom, gui, usage;
+    uint32_t first, last, slots[2], key, value, linked, custom, contexts, options, usage;
     uint32_t type, code, modifiers;
-    uint32_t enabled, spectating, cutscene, stringSize, mouseValue;
+    uint32_t enabled, spectating, cutscene, stringSize;
 } ControlLayout;
 
 typedef struct KeyboardModifierLayout {
@@ -374,6 +374,7 @@ typedef struct Symbols {
     FmUiStoredPrototypeLayout connectionPrototype, achievementPrototype;
     FmUiAchievementLayout achievement;
     WorldLayout world;
+    uint32_t mouseValue;
     TimedInputLayout timedInput;
     ViewportLayout viewport;
     ChatLayout chat;

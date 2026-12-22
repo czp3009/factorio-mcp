@@ -10,7 +10,7 @@ internal class DwarfRanges(private val image: ElfImage, private val info: DwarfI
         fun contains(other: Range) = start <= other.start && other.end <= end
     }
 
-    private data class Contribution(
+    data class Contribution(
         val end: Long,
         val width: Int,
         val offsets: Long,
@@ -88,34 +88,35 @@ internal class DwarfRanges(private val image: ElfImage, private val info: DwarfI
         return image.section(".debug_addr").unsigned(base + index * 8, 8).also { require(it >= 0) }
     }
 
-    private fun contributions(section: BinaryView, ranges: Boolean): List<Contribution> {
-        val result = mutableListOf<Contribution>()
-        val cursor = section.cursor()
-        while (cursor.remaining > 0) {
-            var length = cursor.unsigned(4)
-            val width = if (length == 0xffffffffL) 8 else 4
-            if (width == 8) length = cursor.unsigned(8) else require(length < 0xfffffff0L)
-            require(length > 0 && length <= cursor.remaining)
-            val end = cursor.position + length
-            val header = section.slice(0, end).cursor(cursor.position)
-            require(header.unsigned(2) == 5L && header.unsigned(1) == 8L && header.unsigned(1) == 0L) {
-                "Unsupported DWARF range/address contribution header"
-            }
-            val count = if (ranges) header.unsigned(4) else 0
-            require(count in 0..65536 && count <= header.remaining / width)
-            val offsets = header.position
-            header.skip(count * width)
-            require(ranges || header.remaining % 8 == 0L)
-            result += Contribution(end, width, offsets, count, header.position)
-            require(result.size <= 65536)
-            cursor.skip(end - cursor.position)
-        }
-        return result
-    }
-
     companion object {
         private val addressForms = setOf(0x01, 0x1b, 0x29, 0x2a, 0x2b, 0x2c)
         private val constantForms = setOf(0x05, 0x06, 0x07, 0x0b, 0x0d, 0x0f, 0x21)
+
+        fun contributions(section: BinaryView, ranges: Boolean): List<Contribution> {
+            val result = mutableListOf<Contribution>()
+            val cursor = section.cursor()
+            while (cursor.remaining > 0) {
+                var length = cursor.unsigned(4)
+                val width = if (length == 0xffffffffL) 8 else 4
+                if (width == 8) length = cursor.unsigned(8) else require(length < 0xfffffff0L)
+                require(length > 0 && length <= cursor.remaining)
+                val end = cursor.position + length
+                val header = section.slice(0, end).cursor(cursor.position)
+                require(header.unsigned(2) == 5L && header.unsigned(1) == 8L && header.unsigned(1) == 0L) {
+                    "Unsupported DWARF range/address contribution header"
+                }
+                val count = if (ranges) header.unsigned(4) else 0
+                // Skip the offset table in place. Its containing contribution bounds every indexed read.
+                require(count <= header.remaining / width) { "DWARF offset table exceeds its contribution" }
+                val offsets = header.position
+                header.skip(count * width)
+                require(ranges || header.remaining % 8 == 0L)
+                result += Contribution(end, width, offsets, count, header.position)
+                require(result.size <= 65536)
+                cursor.skip(end - cursor.position)
+            }
+            return result
+        }
 
         private fun add(base: Long, offset: Long): Long {
             require(base >= 0 && offset >= 0 && offset <= Long.MAX_VALUE - base) { "DWARF address overflows" }

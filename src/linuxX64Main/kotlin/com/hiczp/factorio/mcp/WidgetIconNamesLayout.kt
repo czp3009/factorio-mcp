@@ -23,6 +23,25 @@ internal data class WidgetIconNamesLayout(
     }
 
     companion object {
+        // Atlas search obtains the name directly, independent of tooltip and visibility updates.
+        private const val SEARCH =
+            "_ZNK16AtlasImageBitmap20collectSearchResultsERK19AtlasSearchSettings" +
+                "RKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERSt6vectorIN4agui9RectangleESaISD_EE"
+
+        fun registry(
+            flow: X64ControlFlow,
+            caller: Long,
+            lookup: Long,
+            stringSize: Long,
+            global: Long,
+            extent: Long,
+        ): Long {
+            val calls = StringResultStorage.caller(flow, lookup - caller, 7, stringSize)
+            val pointers = GlobalPointerLoad(flow, caller, global, extent)
+            return calls.map { pointers.at(it, 6) }.distinct().singleOrNull()
+                ?: error("Atlas search uses conflicting utility sprite registries")
+        }
+
         fun resolve(image: ElfImage): WidgetIconNamesLayout {
             val (resolved, readonly) =
                 image.withReadonlyEvidence {
@@ -50,23 +69,12 @@ internal data class WidgetIconNamesLayout(
                                     "global",
                                 )
                                 .size
-                        val caller = image.symbol("_ZN8AtlasGui20updateVisibleWidgetsEv")
+                        val caller = image.symbol(SEARCH)
+                        EhFrames(image).function(caller)
                         val flow = X64ControlFlow.resolve(image, caller)
-                        val calls =
-                            StringResultStorage.caller(
-                                flow,
-                                entry.address - caller.address,
-                                7,
-                                string.size,
-                            )
-                        val locations =
-                            calls.map {
-                                GlobalPointerLoad(flow, caller.address, global.address, extent)
-                                    .at(it, 6)
-                            }
                         WidgetIconNamesLayout(
                             global.address,
-                            locations.distinct().single(),
+                            registry(flow, caller.address, entry.address, string.size, global.address, extent),
                             entry.address,
                             string,
                             ElfEvidence(emptyList(), emptyList(), emptyMap(), emptyMap()),

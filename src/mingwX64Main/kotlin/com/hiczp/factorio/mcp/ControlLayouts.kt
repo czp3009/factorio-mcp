@@ -49,7 +49,8 @@ internal class ControlLayouts(types: DebugTypes) {
     private val linked = types.pointerMember("ControlInput", "linkedGameControl", "ControlInput")
     private val custom =
         types.pointerMember("ControlInput", "customInputPrototype", "CustomInputPrototype")
-    private val gui = types.byteMember("ControlInput", "guiInput", true)
+    private val contexts = types.namedMember("ControlInput", "usageContexts", "ControlContexts", 1uL)
+    private val options = types.namedMember("ControlInput", "options", "ControlOptions", 1uL)
     private val usage = types.namedMember("ControlInput", "usageType", "ControlUsageType", 4uL)
     private val type =
         types.namedMember("ControlInputValue", "type", "ControlInputValue::Type", 1uL)
@@ -59,7 +60,6 @@ internal class ControlLayouts(types: DebugTypes) {
     private val spectating =
         types.byteMember("CustomInputPrototype", "enabledWhileSpectating", true)
     private val cutscene = types.byteMember("CustomInputPrototype", "enabledWhileInCutscene", true)
-    private val mouseValue = types.scalarMember("ControlInputValue::MouseButton", "value", 4uL, 7u)
     private val bindingTypes =
         types.enumValues("ControlInputValue::Type").entries.associate { it.value to it.key }
     private val keys =
@@ -76,6 +76,7 @@ internal class ControlLayouts(types: DebugTypes) {
         }
 
     init {
+        require(contexts != options) { "Control context and option flags overlap" }
         listOf(
             "mouseButton" to "ControlInputValue::MouseButton",
             "mouseWheel" to "ControlInputValue::MouseWheel",
@@ -95,7 +96,8 @@ internal class ControlLayouts(types: DebugTypes) {
         target.value = value
         target.linked = linked
         target.custom = custom
-        target.gui = gui
+        target.contexts = contexts
+        target.options = options
         target.usage = usage
         target.type = type
         target.code = code
@@ -104,7 +106,6 @@ internal class ControlLayouts(types: DebugTypes) {
         target.spectating = spectating
         target.cutscene = cutscene
         target.stringSize = stringSize.toUInt()
-        target.mouseValue = mouseValue
     }
 
     fun read(source: FmControl): ControlSnapshot {
@@ -149,7 +150,8 @@ internal class ControlLayouts(types: DebugTypes) {
             if (source.custom != 0) source.enabled != 0 else null,
             if (source.custom != 0) source.spectating != 0 else null,
             if (source.custom != 0) source.cutscene != 0 else null,
-            source.gui != 0,
+            source.contexts,
+            source.options,
             source.usage,
             bindings(false),
             bindings(true),

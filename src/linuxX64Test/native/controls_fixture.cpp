@@ -24,7 +24,7 @@ template<unsigned Padding> struct Binding {
 
 template<unsigned Padding> struct Control {
     char padding[Padding];
-    uint8_t gui;
+    uint8_t contexts, options;
     const char* name;
     size_t nameLength;
     Control* linked;
@@ -69,7 +69,8 @@ template<unsigned Padding> void run() {
     linked.name = "linked";
     linked.nameLength = 6;
     linked.linked = &custom;
-    linked.gui = 4;
+    linked.contexts = 3;
+    linked.options = 129;
     C* entries[] = {&native, &custom, &linked};
     Registry registry{reinterpret_cast<uintptr_t>(entries), reinterpret_cast<uintptr_t>(entries + 3)};
     FmLinuxControlsLayout layout{};
@@ -85,8 +86,8 @@ template<unsigned Padding> void run() {
     layout.nameLength = offsetof(C, nameLength);
     layout.linked = offsetof(C, linked);
     layout.custom = offsetof(C, custom);
-    layout.gui = offsetof(C, gui);
-    layout.guiMask = 4;
+    layout.contexts = offsetof(C, contexts);
+    layout.options = offsetof(C, options);
     layout.usage = offsetof(C, usage);
     layout.slots[0] = offsetof(C, primary);
     layout.slots[1] = offsetof(C, secondary);
@@ -104,13 +105,13 @@ template<unsigned Padding> void run() {
     const auto& first = result->controls[0];
     const auto& second = result->controls[1];
     const auto& third = result->controls[2];
-    assert(!first.custom && !first.gui && first.usage == 31 && std::strcmp(first.owner, "native") == 0);
+    assert(!first.custom && !first.contexts && !first.options && first.usage == 31 && std::strcmp(first.owner, "native") == 0);
     assert(first.bindings[0].type == 13 && first.bindings[0].code == 93 && first.bindings[0].modifiers == 0x83);
     assert(first.bindings[1].type == 29 && first.bindings[1].code == 7);
     assert(second.custom && second.enabled && !second.spectating && second.cutscene);
     assert(second.bindings[0].code == 22 && second.effective[0].code == 93 && second.effective[1].code == 7);
     assert(std::strcmp(second.linked, "native") == 0 && std::strcmp(third.linked, "mod.control") == 0);
-    assert(std::strcmp(third.owner, "native") == 0 && third.gui && !third.custom);
+    assert(std::strcmp(third.owner, "native") == 0 && third.contexts == 3 && third.options == 129 && !third.custom);
     native.primary.code = 41;
     assert(observe() == 0 && result->controls[2].effective[0].code == 41);
     guard = 0;
@@ -156,13 +157,10 @@ template<unsigned Padding> void run() {
     assert(observe() == EINVAL);
     entries[2] = &linked;
     const auto good = layout;
-    layout.guiMask = 255;
-    linked.gui = 1;
-    assert(observe() == 0 && result->controls[2].gui);
-    linked.gui = 2;
-    assert(observe() == EINVAL);
-    linked.gui = 4;
-    layout.guiMask = 3;
+    layout.options = layout.contexts;
+    assert(!validControlsLayout(layout));
+    layout = good;
+    layout.contexts = layout.size;
     assert(!validControlsLayout(layout));
     layout = good;
     layout.code = layout.type;

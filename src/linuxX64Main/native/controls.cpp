@@ -44,12 +44,12 @@ bool validControlsLayout(const FmLinuxControlsLayout& layout) {
         layout.registrySize > 4096 || layout.size < 8 || layout.size > 4096 ||
         layout.prototypeSize < 8 || layout.prototypeSize > 4096 ||
         !fm::member(layout.begin, 8, layout.registrySize) || !fm::member(layout.end, 8, layout.registrySize) ||
-        (layout.begin < layout.end + 8 && layout.end < layout.begin + 8) || !layout.guiMask || layout.guiMask > 255 ||
-        (layout.guiMask != 255 && (layout.guiMask & (layout.guiMask - 1))) ||
+        (layout.begin < layout.end + 8 && layout.end < layout.begin + 8) ||
         layout.slots[0] == layout.slots[1]) return false;
     for (const auto offset : {layout.nameData, layout.nameLength, layout.linked, layout.custom})
         if (!fm::member(offset, 8, layout.size)) return false;
-    if (!fm::member(layout.gui, 1, layout.size) || !fm::member(layout.usage, 4, layout.size)) return false;
+    if (!fm::member(layout.contexts, 1, layout.size) || !fm::member(layout.options, 1, layout.size) ||
+        !fm::member(layout.usage, 4, layout.size)) return false;
     for (const auto slot : layout.slots) {
         if (slot >= layout.size || !fm::member(layout.type, 1, layout.size - slot) ||
             !fm::member(layout.code, 4, layout.size - slot) || !fm::member(layout.modifiers, 1, layout.size - slot)) return false;
@@ -60,7 +60,7 @@ bool validControlsLayout(const FmLinuxControlsLayout& layout) {
         return false;
     const std::pair<uint32_t, uint32_t> fields[] = {
         {layout.nameData, 8}, {layout.nameLength, 8}, {layout.linked, 8}, {layout.custom, 8},
-        {layout.gui, 1}, {layout.usage, 4},
+        {layout.contexts, 1}, {layout.options, 1}, {layout.usage, 4},
         {layout.slots[0] + layout.type, 1}, {layout.slots[0] + layout.code, 4}, {layout.slots[0] + layout.modifiers, 1},
         {layout.slots[1] + layout.type, 1}, {layout.slots[1] + layout.code, 4}, {layout.slots[1] + layout.modifiers, 1},
     };
@@ -103,8 +103,8 @@ int snapshotControls(const FmLinuxControlsLayout& layout, const uint32_t* cancel
             row = {};
             int error = identity(object, layout, row.id);
             if (error) return error;
-            if (layout.guiMask == 255 && object[layout.gui] > 1) return EINVAL;
-            row.gui = (object[layout.gui] & layout.guiMask) != 0;
+            row.contexts = object[layout.contexts];
+            row.options = object[layout.options];
             row.usage = field<int32_t>(object, layout.usage);
             const auto custom = field<uintptr_t>(object, layout.custom);
             row.custom = custom != 0;

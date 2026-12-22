@@ -4,13 +4,13 @@ import com.hiczp.factorio.mcp.X64Instructions.*
 
 /** Selects the native action case and proves both inline and heap cleanup without invoking game code. */
 internal object ChatActionDestruction {
-    fun verify(image: ElfImage, action: ChatActionCall, type: Long, payload: Long, string: NativeStringLayout) {
+    fun verify(image: ElfImage, action: ChatActionCall, string: NativeStringLayout) {
         val entry = image.symbol("_ZN11InputAction12destroyValueEv")
         val deallocate = image.symbol("_ZdlPvm")
         EhFrames(image).function(deallocate)
         val tables = X64JumpTables.resolve(image, entry)
         val flow = X64ControlFlow(X64Instructions(image.functionBytes(entry, 4096)).all(1024), tables)
-        analyze(flow, tables, entry.address, deallocate.address, action.size, action.type, type, payload, string)
+        analyze(flow, tables, entry.address, deallocate.address, action.size, action.type, action.discriminator, action.payload, string)
     }
 
     fun analyze(

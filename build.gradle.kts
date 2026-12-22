@@ -45,6 +45,34 @@ val konanData =
         .orElse(providers.environmentVariable("KONAN_DATA_DIR"))
         .orElse(providers.systemProperty("user.home").map { "$it/.konan" })
 
+fun KotlinNativeTarget.registerHostChecks() {
+    val hostTarget = name
+    val suffix = name.replaceFirstChar { it.uppercaseChar() }
+    val debug = binaries.getExecutable(NativeBuildType.DEBUG)
+    val smoke = tasks.register<TestMcpExecutable>("test${suffix}Stdio") {
+        group = "verification"
+        description = "Checks startup, stdio requests and EOF on the local $hostTarget executable."
+        dependsOn(debug.linkTaskProvider)
+        executable.fileProvider(debug.linkTaskProvider.flatMap { it.outputFile })
+        releaseVersion.set(project.version.toString())
+    }
+    val tests = binaries.getTest(NativeBuildType.DEBUG)
+    val manual = tasks.register<PrepareManualTests>("prepare${suffix}ManualTests") {
+        group = "verification"
+        description = "Checks the manual test plan against $hostTarget without running game tests."
+        targetName.set(hostTarget)
+        dependsOn(tests.linkTaskProvider)
+        testExecutable.fileProvider(tests.linkTaskProvider.flatMap { it.outputFile })
+        plan.set(layout.projectDirectory.file("src/nativeTest/manual-tests.txt"))
+        inventory.set(layout.buildDirectory.file("reports/manual-tests/$hostTarget.txt"))
+    }
+    tasks.named<KotlinNativeTest>("${hostTarget}Test") {
+        dependsOn(smoke, manual)
+        filter.excludeTestsMatching("com.hiczp.factorio.mcp.acceptance.*")
+        filter.excludeTestsMatching("com.hiczp.factorio.mcp.offline.*")
+    }
+}
+
 fun KotlinNativeTarget.registerNpmVerification(residentName: String, npmPlatform: String, npmCommand: String) {
     val release = binaries.getExecutable(NativeBuildType.RELEASE)
     val targetName = name
@@ -54,6 +82,7 @@ fun KotlinNativeTarget.registerNpmVerification(residentName: String, npmPlatform
         description = "Packs, installs offline and verifies the $targetName npm runtime without publishing."
         dependsOn("generateKotlinNativeNpmMainPackage", "generateKotlinNativeNpm${taskSuffix}Package")
         mainPackageDirectory.set(layout.buildDirectory.dir("kotlinNativeNpmPublishing/main"))
+        toolReferenceDirectory.set(layout.projectDirectory.dir("docs/tools"))
         platformPackageDirectory.set(layout.buildDirectory.dir("kotlinNativeNpmPublishing/platforms/${konanTarget.name}"))
         releasePlatforms.set(layout.projectDirectory.file(".github/release-platforms.json"))
         executableFile.fileProvider(release.linkTaskProvider.flatMap { it.outputFile })
@@ -104,6 +133,7 @@ kotlin {
                     )
                 }
             }
+            registerHostChecks()
             registerNpmVerification("libfactorio_mcp_resident.so", "linux-x64", "npm")
             val taskSuffix = name.replaceFirstChar { it.uppercaseChar() }
             val outputScope = "${HostManager.host.name}/$name"
@@ -142,8 +172,6 @@ kotlin {
                 val luaFixture = nativeFixtures.flatMap { it.outputDirectory.file("lua/libquery_lua_fixture.so") }
                 inputs.file(luaFixture)
                 environment("FACTORIO_MCP_TEST_LUA_LIBRARY", luaFixture.get().asFile.absolutePath, true)
-                filter.excludeTestsMatching("com.hiczp.factorio.mcp.acceptance.*")
-                filter.excludeTestsMatching("com.hiczp.factorio.mcp.offline.*")
             }
             binaries.configureEach {
                 linkTaskProvider.configure {
@@ -184,6 +212,7 @@ kotlin {
 
         // These adapters execute host tools and require the Windows SDK.
         if (HostManager.host == konanTarget) {
+            registerHostChecks()
             registerNpmVerification("factorio_bridge.dll", "win32-x64", "npm.cmd")
             val taskSuffix = name.replaceFirstChar { it.uppercaseChar() }
             val outputScope = "${HostManager.host.name}/$name"
@@ -218,21 +247,12 @@ kotlin {
                     outputDirectory.set(layout.buildDirectory.dir("native-tests/$outputScope"))
                 }
 
-            val executable = binaries.getExecutable(NativeBuildType.DEBUG)
             tasks.named<KotlinNativeTest>("${name}Test") {
-                dependsOn(executable.linkTaskProvider, nativeFixtures)
-                inputs.file(executable.linkTaskProvider.flatMap { it.outputFile })
-                environment(
-                    "FACTORIO_MCP_TEST_EXECUTABLE",
-                    executable.outputFile.absolutePath,
-                    true,
-                )
+                dependsOn(nativeFixtures)
                 val luaFixture =
                     nativeFixtures.flatMap { it.outputDirectory.file("lua/query_lua_fixture.dll") }
                 inputs.file(luaFixture)
                 environment("FACTORIO_MCP_TEST_LUA_LIBRARY", luaFixture.get().asFile.absolutePath, true)
-                filter.excludeTestsMatching("com.hiczp.factorio.mcp.acceptance.*")
-                filter.excludeTestsMatching("com.hiczp.factorio.mcp.offline.*")
             }
             binaries.configureEach {
                 linkTaskProvider.configure {
@@ -297,12 +317,7 @@ val checkTestPackageBoundaries =
             "com.hiczp.factorio.mcp.acceptance",
             "com.hiczp.factorio.mcp.offline",
         )
-        requiredMarkers.addAll(
-            "FACTORIO_MCP_ACCEPTANCE_URL",
-            "FACTORIO_MCP_TEST_PID",
-            "FACTORIO_MCP_UI_SERVER_LOG",
-            "FACTORIO_MCP_UI_CLIENT_LOG",
-        )
+        fixtureVariables.addAll("FACTORIO_MCP_TEST_NATIVE", "FACTORIO_MCP_TEST_LUA_LIBRARY")
     }
 tasks.named("check") { dependsOn(checkTestPackageBoundaries) }
 
@@ -320,6 +335,7 @@ kotlinNativeNpmPublishing {
             readme()
             copy(layout.projectDirectory.file("README-zh-cn.md"))
             copy(layout.projectDirectory.file("tools.md"))
+            copy(layout.projectDirectory.dir("docs/tools"), "docs/tools")
             copy(layout.projectDirectory.dir("images"))
         }
         platforms {

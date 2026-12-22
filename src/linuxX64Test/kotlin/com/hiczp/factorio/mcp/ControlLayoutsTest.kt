@@ -12,7 +12,7 @@ class ControlLayoutsTest {
         256, ElfImage.Symbol("fixture_registry", 0x1000, 24, 1, 1), 0x1100, 0x1200,
         NamedPointerRegistry(0, 8, 24, 32), ControlSlots(listOf(64, 96), 0, 4, 19),
         ControlModifiers(8, 8, 16, 32), 40, ControlPrototype(48, 128, 0x2000, 64, 65, 66),
-        NativeAccessor(56, 1, 4UL, 2), ControlUsage(60, 23, 9, 12), 17, 21,
+        ControlFlags(56, 57), ControlUsage(60, 23, 9, 12), 17, 21,
         mapOf(45 to "left", 47 to "right"), ControlWheelKinds(22, mapOf(37 to "up", 38 to "down")),
     )
 
@@ -33,7 +33,8 @@ class ControlLayoutsTest {
         identity(row.owner, "fixture-owner")
         row.custom = 1u
         row.spectating = 1u
-        row.gui = 1u
+        row.contexts = 3u
+        row.options = 129u
         row.usage = -77
         row.bindings[0].type = 17u
         row.bindings[1].type = 99u
@@ -50,6 +51,8 @@ class ControlLayoutsTest {
         assertEquals("fixture-owner", control.bindingOwner)
         assertEquals(false, control.enabled)
         assertEquals(true, control.spectating)
+        assertEquals(3, control.nativeContexts)
+        assertEquals(129, control.nativeOptions)
         assertEquals(-77, control.nativeUsage)
         assertEquals("Nothing", control.bindings[0].type)
         assertEquals("Unknown(99)", control.bindings[1].type)
@@ -90,9 +93,9 @@ class ControlLayoutsTest {
         assertTrue(!selected.truncated && selected.controls.size == 1 && selected.registryCount == 2)
         source.truncated = 1u
         assertTrue(metadata.read(source, 0, ::readFixtureObservation).truncated)
-        row.gui = 2u
+        row.contexts = 256u
         assertFails { metadata.read(source, 0, ::readFixtureObservation) }
-        row.gui = 0u
+        row.contexts = 0u
         row.bindings[0].modifiers = 256u
         assertFails { metadata.read(source, 0, ::readFixtureObservation) }
         row.bindings[0].modifiers = 0u

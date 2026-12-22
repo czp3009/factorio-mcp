@@ -113,7 +113,8 @@ void collectControls(const Symbols &symbols, Shared &shared, ObservationStorage 
         auto &row = storage.controls[i];
         memset(&row, 0, sizeof(row));
         key(control, row.id, sizeof(row.id));
-        row.gui = read<bool>(control, layout.gui);
+        row.contexts = read<uint8_t>(control, layout.contexts);
+        row.options = read<uint8_t>(control, layout.options);
         row.usage = read<int>(control, layout.usage);
         void *prototype = read<void *>(control, layout.custom);
         row.custom = prototype != nullptr;
@@ -134,7 +135,7 @@ void collectControls(const Symbols &symbols, Shared &shared, ObservationStorage 
         const FmSymbol buttons[] = {MouseLeft, MouseRight, MouseMiddle, Mouse4, Mouse5};
         for (unsigned button = 0; button < 5; ++button)
             row.mouseCodes[button] =
-                read<uint32_t>(reinterpret_cast<void *>(symbols.address[buttons[button]]), layout.mouseValue);
+                read<uint32_t>(reinterpret_cast<void *>(symbols.address[buttons[button]]), symbols.mouseValue);
     }
     if (shared.bindingQuery.size) {
         storage.bindingSelection = fm::selectBindings(storage.controls, shared.bindingQuery);

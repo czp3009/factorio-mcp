@@ -83,6 +83,12 @@ internal object ChatSubmitArguments {
                 (field.reference.offset + field.width <= payload ||
                     field.reference.offset >= payload + stringSize)
         )
+        // The in-place action leaves index initialization to this entry. Every listener must
+        // receive the player's actual index, including when the compiler splits the dispatch.
+        val dispatches = tails.filter { it.offset in flow.reachable }
+        require(dispatches.isNotEmpty() && dispatches.all { flow.dominates(store.offset, it.offset) }) {
+            "Chat dispatch can bypass the player index write"
+        }
         val source = store.source as? Register ?: error("Submission index is not a player value")
         var value = scalars.before(store.offset, source)
         while (value is ScalarExpression.Narrow) {

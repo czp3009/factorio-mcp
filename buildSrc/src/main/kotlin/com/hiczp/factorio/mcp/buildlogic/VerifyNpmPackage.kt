@@ -10,7 +10,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
@@ -26,8 +25,6 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import java.nio.file.Files
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -40,6 +37,10 @@ abstract class VerifyNpmPackage : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val mainPackageDirectory: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val toolReferenceDirectory: DirectoryProperty
 
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -102,11 +103,16 @@ abstract class VerifyNpmPackage : DefaultTask() {
                 "Unexpected native package contents: $files"
             }
             val mainFiles = packedFiles(mainArchive.second)
-            check(mainFiles.containsAll(listOf("package.json", "bin/factorio-mcp.js", "README.md", "README-zh-cn.md", "tools.md"))) {
-                "Launcher package is missing required documentation or its command: $mainFiles"
-            }
-            check(mainFiles.all { it in setOf("package.json", "bin/factorio-mcp.js", "README.md", "README-zh-cn.md", "tools.md") || it.startsWith("images/") }) {
-                "Unexpected launcher package contents: $mainFiles"
+            val reference = toolReferenceDirectory.get().asFile
+            val pages = reference.walkTopDown()
+                .filter { it.isFile && it.extension == "md" }
+                .map { "docs/tools/${it.relativeTo(reference).invariantSeparatorsPath}" }
+                .toSet()
+            check(pages.isNotEmpty()) { "No tool reference pages found in $reference" }
+            val expected = setOf("package.json", "bin/factorio-mcp.js", "README.md", "README-zh-cn.md", "tools.md") + pages
+            val actual = mainFiles.filterNot { it.startsWith("images/") }.toSet()
+            check(actual == expected) {
+                "Launcher contents differ. Missing: ${expected - actual}. Unexpected: ${actual - expected}"
             }
 
             val consumer = workspace.resolve("consumer").apply { mkdirs() }
@@ -139,7 +145,12 @@ abstract class VerifyNpmPackage : DefaultTask() {
             }
             val commandShim = consumer.resolve("node_modules/.bin/factorio-mcp" + if (npmPlatform.get().startsWith("win32-")) ".cmd" else "")
             check(commandShim.isFile) { "npm did not install the factorio-mcp command" }
-            verifyStdio(installedMain.resolve("bin/factorio-mcp.js"), consumer, report)
+            verifyStdio(
+                listOf("node", installedMain.resolve("bin/factorio-mcp.js").path),
+                consumer,
+                report,
+                releaseVersion.get(),
+            )
             report.resolve("result.txt").writeText(
                 "Verified ${npmPlatform.get()} ${releaseVersion.get()}: archive contents, offline tarball installation, " +
                     "release binary identity, installed command, detached MCP initialize/status and clean EOF.\n",
@@ -204,75 +215,6 @@ abstract class VerifyNpmPackage : DefaultTask() {
         } finally {
             stopOwnedProcess(process)
         }
-    }
-
-    private fun verifyStdio(launcher: File, directory: File, report: File) {
-        val process = ProcessBuilder("node", launcher.path, "--no-http").directory(directory)
-            .redirectError(report.resolve("stdio.stderr")).start()
-        val readerExecutor = Executors.newSingleThreadExecutor()
-        try {
-            val input = process.outputStream.bufferedWriter()
-            val output = process.inputStream.bufferedReader()
-            fun send(value: JsonObject) {
-                input.write(value.toString())
-                input.newLine()
-                input.flush()
-            }
-            fun response(id: Int): JsonObject {
-                val line = readerExecutor.submit(Callable { output.readLine() }).get(30, TimeUnit.SECONDS)
-                check(line != null) { "Installed launcher closed stdout before response $id" }
-                report.resolve("stdio.jsonl").appendText("$line\n")
-                val message = Json.parseToJsonElement(line).jsonObject
-                check(message.string("jsonrpc") == "2.0" && message.getValue("id").jsonPrimitive.int == id)
-                return message.getValue("result").jsonObject
-            }
-            send(buildJsonObject {
-                put("jsonrpc", "2.0")
-                put("id", 1)
-                put("method", "initialize")
-                putJsonObject("params") {
-                    put("protocolVersion", "2025-11-25")
-                    putJsonObject("capabilities") {}
-                    putJsonObject("clientInfo") {
-                        put("name", "npm-package-verification")
-                        put("version", "1")
-                    }
-                }
-            })
-            val initialized = response(1)
-            val info = initialized.getValue("serverInfo").jsonObject
-            check(info.string("name") == "factorio-mcp" && info.string("version") == releaseVersion.get())
-            send(buildJsonObject {
-                put("jsonrpc", "2.0")
-                put("method", "notifications/initialized")
-            })
-            send(buildJsonObject {
-                put("jsonrpc", "2.0")
-                put("id", 2)
-                put("method", "tools/call")
-                putJsonObject("params") {
-                    put("name", "status")
-                    putJsonObject("arguments") {}
-                }
-            })
-            val statusResult = response(2)
-            check(statusResult["isError"]?.jsonPrimitive?.boolean != true)
-            val status = Json.parseToJsonElement(statusResult.getValue("content").jsonArray.single().jsonObject.string("text")).jsonObject
-            check(!status.getValue("attached").jsonPrimitive.boolean && status.string("state") == "detached")
-            input.close()
-            check(process.waitFor(30, TimeUnit.SECONDS)) { "Installed launcher did not exit after EOF" }
-            check(process.exitValue() == 0 && output.readText().isEmpty()) { "Installed launcher failed or wrote unexpected stdout" }
-        } finally {
-            stopOwnedProcess(process)
-            readerExecutor.shutdownNow()
-        }
-    }
-
-    private fun stopOwnedProcess(process: Process) {
-        if (!process.isAlive) return
-        process.descendants().use { children -> children.forEach { it.destroyForcibly() } }
-        process.destroyForcibly()
-        process.waitFor(10, TimeUnit.SECONDS)
     }
 
     private fun metadata(directory: File) = Json.parseToJsonElement(directory.resolve("package.json").readText()).jsonObject

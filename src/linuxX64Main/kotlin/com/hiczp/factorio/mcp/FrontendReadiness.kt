@@ -29,7 +29,7 @@ internal class FrontendReadiness private constructor(
             require(owner.size in 1..131072)
             image.functionBytes(owner, owner.size.toInt())
             val info = DwarfInfo(image)
-            val inlines = DwarfInlines(image).all(owner, "run").filter { it.name == "mainLoopStep" }
+            val inlines = image.inlines.all(owner, "run").filter { it.name == "mainLoopStep" }
             require(inlines.map { it.origin }.distinct().size <= 1) { "Ambiguous main-loop inline origin" }
             for (inline in inlines) {
                 val origin = info.entry(inline.origin)

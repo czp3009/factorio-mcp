@@ -13,8 +13,8 @@ struct ChatSubmitConfig {
     uint32_t actionType;
     void (*constructString)(void *);
     void *(*assignString)(void *, const char *, size_t);
-    void (*destroyString)(void *);
-    void (*constructAction)(void *, uint32_t, const void *);
+    uint32_t typeOffset;
+    uint32_t payloadOffset;
     void (*destroyAction)(void *);
     void (*submit)(const void *, void *);
 };
@@ -33,12 +33,11 @@ public:
     bool submissionEntered() const { return submitEntered_; }
 
 private:
-    alignas(16) unsigned char string_[FM_LINUX_CHAT_STRING_BYTES]{};
     alignas(16) unsigned char action_[FM_LINUX_CHAT_ACTION_BYTES]{};
     ChatSubmitConfig config_{};
     bool started_ = false, busy_ = false, finished_ = false;
-    bool stringOwned_ = false, actionOwned_ = false;
-    bool stringDestroyEntered_ = false, actionDestroyEntered_ = false;
+    bool actionOwned_ = false;
+    bool actionDestroyEntered_ = false;
     bool submitEntered_ = false, submitReturned_ = false;
     int failure_ = 0;
     int record(int error);

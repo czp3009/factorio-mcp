@@ -103,6 +103,7 @@ internal class ResolvedSymbols(
     val pauseOffsets: List<UInt>?,
     val events: EventLayouts,
     val widgetTraversal: WidgetTraversalLayout,
+    val mouseValue: Result<UInt>,
     val controls: Result<ControlLayouts>,
     val input: Result<FrontendInputLayouts>,
     val processEventsEnd: ULong,
@@ -137,6 +138,7 @@ internal class ResolvedSymbols(
         widgetTraversal.write(target)
         target.pauseSupported = if (pauseOffsets == null) 0u else 1u
         events.write(target.events)
+        mouseValue.getOrNull()?.let { target.mouseValue = it }
         controls.getOrNull()?.write(target.controls)
         input.getOrNull()?.write(target.input)
         properties.getOrNull()?.write(target.properties)
@@ -159,7 +161,7 @@ internal class ResolvedSymbols(
         chat.getOrNull()?.write(target.chat)
         rendering.getOrNull()?.write(target.rendering)
         renderingControl.getOrNull()?.write(target.renderingControl)
-        if (world.isSuccess && controls.isSuccess && pauseOffsets != null)
+        if (world.isSuccess && pauseOffsets != null)
             timedInput.getOrNull()?.write(target.timedInput)
         target.processEventsEnd = processEventsEnd
         pauseOffsets?.let {
@@ -337,6 +339,15 @@ internal fun resolveSymbols(process: HANDLE, module: ProcessModule): ResolvedSym
                     )
                 }
                 .getOrNull()
+        // Dispatch needs the mouse constants even when the binding registry cannot be read.
+        val mouseValue = runCatching {
+            for (index in FmSymbol.MouseLeft.value.toInt()..FmSymbol.Mouse5.value.toInt()) {
+                check(collector.symbols.count(index) == 1) {
+                    "Missing or ambiguous mouse button: ${symbolPrefixes[index]}"
+                }
+            }
+            types.scalarMember("ControlInputValue::MouseButton", "value", 4uL, 7u)
+        }
         val input = runCatching {
             for (index in
                 FmSymbol.NextEvent.value.toInt() until FmSymbol.ToggleButtonType.value.toInt()) {
@@ -375,12 +386,16 @@ internal fun resolveSymbols(process: HANDLE, module: ProcessModule): ResolvedSym
                 WidgetTraversalLayout(types, BinaryView(image.readonlyBytes(rva.toInt(), length.toInt())),
                     addresses[index].toLong(), addresses[bad].toLong())
             },
+            mouseValue,
             runCatching {
-                for (index in
-                    FmSymbol.ControlList.value.toInt() until FmSymbol.NextEvent.value.toInt()) {
+                mouseValue.getOrThrow()
+                for (index in FmSymbol.ControlList.value.toInt() until FmSymbol.MouseLeft.value.toInt()) {
                     check(collector.symbols.count(index) == 1) {
                         "input_bindings unavailable: missing or ambiguous ${symbolPrefixes[index]}"
                     }
+                }
+                check(collector.symbols.count(FmSymbol.BindingModifiers.value.toInt()) == 1) {
+                    "Missing or ambiguous binding modifier formatter"
                 }
                 ControlLayouts(types)
             },
@@ -415,6 +430,7 @@ internal fun resolveSymbols(process: HANDLE, module: ProcessModule): ResolvedSym
                     }
                 }
                 input.getOrThrow()
+                mouseValue.getOrThrow()
                 TimedInputLayouts(types)
             },
             runCatching {

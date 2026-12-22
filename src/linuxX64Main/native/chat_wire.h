@@ -8,8 +8,8 @@ typedef struct FmLinuxChatConfig {
     FmLinuxChatAdmissionConfig admission;
     uint64_t constructString;
     uint64_t assignString;
-    uint64_t destroyString;
-    uint64_t constructAction;
+    uint32_t typeOffset;
+    uint32_t payloadOffset;
     uint64_t destroyAction;
     uint64_t submit;
     uint32_t stringSize;

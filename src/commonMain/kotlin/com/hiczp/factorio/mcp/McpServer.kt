@@ -192,7 +192,7 @@ internal fun createServer(game: GameSession): Server {
     }
     tool(
         "input_bindings",
-        "Discover native and mod control IDs and current primary/secondary keyboard/mouse bindings; available in menus and paused worlds. Returns all matches unless limit is supplied; results sort by ID and pages are fresh observations. Use bindings for input controls or ui_action press_key; control IDs themselves are not input. For linked controls use effective_bindings from binding_owner. Include required modifiers. has_binding counts keyboard/mouse types, not action eligibility. Controller input is unsupported. Check snapshot_complete, has_more and missing_ids/unobserved_ids before concluding a control is absent. Sends no input.",
+        "Discover native and mod control IDs and current primary/secondary keyboard/mouse bindings; available in menus and paused worlds. Returns all matches unless limit is supplied; results sort by ID and pages are fresh observations. Use bindings for input controls or ui_action press_key; control IDs themselves are not input. For linked controls use effective_bindings from binding_owner. native_usage, native_contexts and native_options are raw game values. Include required modifiers. has_binding counts keyboard/mouse types, not action eligibility. Controller input is unsupported. Check snapshot_complete, has_more and missing_ids/unobserved_ids before concluding a control is absent. Sends no input.",
         buildJsonObject {
             putJsonObject("ids") {
                 put("type", "array")

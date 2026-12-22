@@ -23,7 +23,7 @@ static bool failRetirement = false;
 
 namespace {
 struct ChatAction {
-    uint32_t type;
+    uint16_t type;
     std::string text;
 };
 
@@ -76,6 +76,7 @@ uint32_t submittedType = 0;
 void constructChatString(void *storage) {
     new (storage) std::string;
     ++stringsOwned;
+    ++actionsOwned;
 }
 
 void *assignChatString(void *storage, const char *text, size_t size) {
@@ -90,16 +91,11 @@ void destroyChatString(void *storage) {
     --stringsOwned;
 }
 
-void constructChatAction(void *storage, uint32_t type, const void *text) {
-    new (storage) ChatAction{type, *static_cast<const std::string *>(text)};
-    ++actionsOwned;
-}
-
 void destroyChatAction(void *storage) {
     ++actionDestructions;
     if (failActionDestruction)
         throw std::runtime_error("fixture action destruction failure");
-    static_cast<ChatAction *>(storage)->~ChatAction();
+    destroyChatString(&static_cast<ChatAction *>(storage)->text);
     --actionsOwned;
 }
 
@@ -362,8 +358,8 @@ int main(int argc, char **argv) {
     shared->chatConfig = {chatWorld.config,
                           reinterpret_cast<uintptr_t>(&constructChatString),
                           reinterpret_cast<uintptr_t>(&assignChatString),
-                          reinterpret_cast<uintptr_t>(&destroyChatString),
-                          reinterpret_cast<uintptr_t>(&constructChatAction),
+                          offsetof(ChatAction, type),
+                          offsetof(ChatAction, text),
                           reinterpret_cast<uintptr_t>(&destroyChatAction),
                           reinterpret_cast<uintptr_t>(&submitChat),
                           sizeof(std::string),

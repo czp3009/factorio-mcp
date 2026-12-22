@@ -27,6 +27,8 @@ class ChatSubmitArgumentsTest {
                 code.replace("57 18", "57 1a"),
                 code.replace("56 0e", "56 0c"),
                 code.replace("56 0e", "56 20"),
+                "48 85 ff 74 08 " + code,
+                code.replace("ff e0", "90 90"),
                 "53 " + code,
                 "48 89 fb " + code,
                 code.replace("ff e0", "89 fe"),

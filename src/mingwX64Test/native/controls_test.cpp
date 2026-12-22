@@ -27,7 +27,7 @@ struct Control {
     Config slots[4];
     Control *linked{};
     Prototype *custom{};
-    bool gui{};
+    uint8_t contexts{}, options{};
     int usage{};
 };
 
@@ -76,7 +76,8 @@ int main() {
     layout.value = offsetof(Config, value);
     layout.linked = offsetof(Control, linked);
     layout.custom = offsetof(Control, custom);
-    layout.gui = offsetof(Control, gui);
+    layout.contexts = offsetof(Control, contexts);
+    layout.options = offsetof(Control, options);
     layout.usage = offsetof(Control, usage);
     layout.type = offsetof(Value, type);
     layout.code = offsetof(Value, code);
@@ -99,6 +100,8 @@ int main() {
     native.slots[2] = {"controller-only", {4, 13, 1}};
     mod.slots[0].key = "linked-mod";
     mod.linked = &native;
+    mod.contexts = 3;
+    mod.options = 129;
     Prototype prototype{false, true, false};
     mod.custom = &prototype;
     Control *entries[] = {&native, &mod};
@@ -110,6 +113,7 @@ int main() {
     assert(result.registryCount == 2 && result.controlCount == 2 && destroyed == 6);
     const auto &row = storage.controls[1];
     assert(std::string(row.id) == "linked-mod" && std::string(row.bindingOwner) == "build");
+    assert(row.contexts == 3 && row.options == 129);
     assert(row.custom && !row.enabled && row.spectating && !row.cutscene);
     assert(row.bindings[0].type == 0 && row.effective[0].code == 99 && row.effective[0].modifiers == 4);
     assert(row.mouseCodes[1] == 75);
