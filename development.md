@@ -31,9 +31,13 @@ sudo apt install libpng-dev libturbojpeg0-dev pkg-config
 ### Windows
 
 Install Visual Studio Build Tools with the MSVC C++ build components and Windows SDK. The Visual
-Studio IDE is optional. Set these keys in ignored `local.properties` using absolute paths with
-forward slashes and semicolons between directories. Each file value overrides its environment
-variable. The native build passes the configured paths to the build subprocess.
+Studio IDE is optional. To match CI, select the MSVC v143 x64/x86 tools (14.44) and Windows SDK
+10.0.26100.0. The MSVC standard library headers must support the Clang version bundled with
+Kotlin/Native.
+
+Set these keys in ignored `local.properties` using absolute paths with forward slashes and
+semicolons between directories. Each file value overrides its environment variable. The native
+build passes the configured paths to the build subprocess.
 
 | Configuration key | Environment variable fallback |
 |-------------------|-------------------------------|

@@ -36,7 +36,7 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           cache-provider: basic
 
@@ -82,7 +82,7 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           cache-provider: basic
 
@@ -106,10 +106,23 @@ jobs:
           FACTORIO_MCP_TARGET: ${{ matrix.target }}
         run: |
           $ErrorActionPreference = 'Stop'
+          # MSVC 14.52 headers require Clang 22, while Kotlin/Native ships Clang 21.
+          $msvc = '14.44'
+          $sdk = '10.0.26100.0'
           $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-          $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if ($LASTEXITCODE -ne 0 -or -not $installation) { throw 'MSVC build tools were not found' }
-          & "$installation/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $component = "Microsoft.VisualStudio.Component.VC.$msvc.*.x86.x64"
+          $installation = & $vswhere -latest -products '*' -requires $component -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $installation) { throw "MSVC $msvc x64 build tools were not found" }
+
+          Import-Module "$installation/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $installation -SkipAutomaticLocation -Arch amd64 -HostArch amd64 `
+            -DevCmdArguments "-vcvars_ver=$msvc -winsdk=$sdk"
+          $selectedSdk = "$env:WindowsSDKVersion".TrimEnd('\')
+          Write-Host "Selected MSVC $env:VCToolsVersion and Windows SDK $selectedSdk"
+          if ($env:VCToolsVersion -notlike "$msvc.*" -or $selectedSdk -ne $sdk) {
+            throw "Expected MSVC $msvc and Windows SDK $sdk"
+          }
+
           # Capture this explicit SDK setup into project configuration before starting Gradle.
           $env:FACTORIO_MCP_WINDOWS_NATIVE_INCLUDE_DIRECTORIES = $env:INCLUDE
           $env:FACTORIO_MCP_WINDOWS_NATIVE_LIBRARY_DIRECTORIES = $env:LIB
