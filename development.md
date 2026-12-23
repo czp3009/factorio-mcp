@@ -132,17 +132,19 @@ Install Node.js 24+ with npm. Use the task for the host whose release binaries y
 .\gradlew.bat verifyNpmMingwX64Package
 ```
 
-The task packs the launcher and host tarballs, checks their manifests, platform declarations,
-documentation and files, then installs both with `npm install --offline --ignore-scripts` in a
-disposable consumer. It uses an empty npm configuration and isolated cache. No credentials or
-registry access are needed. It compares installed binaries byte for byte, checks Linux executable
-permissions and runs the installed launcher through the stdio checks.
+The verification task consumes the publishing plugin's final tarballs. It checks their manifests,
+platform declarations, exact file lists and archive permissions, then installs both with
+`npm install --offline --ignore-scripts` in a disposable consumer with empty npm configuration and
+an isolated cache. It compares installed documents, images, binaries and libraries byte for byte,
+checks Linux executable permissions and runs the installed launcher through the stdio checks.
+The task needs no registry credentials and publishes nothing.
 
-Find reports and verified tarballs in `build/reports/npm/<target>/`. Temporary consumers and caches
-are removed at the end. To inspect staging alone, run `generateKotlinNativeNpmMainPackage` with
-`generateKotlinNativeNpmLinuxX64Package` or `generateKotlinNativeNpmMingwX64Package`. Use a host-specific
-task because a complete platform package requires a native link on its own host. None of these
-verification tasks publishes anything.
+Find reports in `build/reports/npm/<target>/` and archives in `build/kotlinNativeNpmPublishing/tarballs/`.
+Each host produces `main.tgz` and its own `linux_x64.tgz` or `mingw_x64.tgz`. Temporary consumers and caches
+are removed at the end. To pack without installing, run `packKotlinNativeNpmMainPackage` with
+`packKotlinNativeNpmLinuxX64Package` or `packKotlinNativeNpmMingwX64Package`. Use the individual platform
+tasks because each native library and executable must be linked on its own host. For staging only,
+replace the `pack` prefix with `generate`.
 
 ## Source map
 

@@ -1,4 +1,5 @@
 import com.hiczp.factorio.mcp.buildlogic.*
+import com.hiczp.kotlin.native.npm.publishing.task.PackKotlinNativeNpmPackageTask
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.MetadataDependencyTransformationTask
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
@@ -73,21 +74,32 @@ fun KotlinNativeTarget.registerHostChecks() {
     }
 }
 
-fun KotlinNativeTarget.registerNpmVerification(residentName: String, npmPlatform: String, npmCommand: String) {
-    val release = binaries.getExecutable(NativeBuildType.RELEASE)
+fun KotlinNativeTarget.configureNpmPackage(residentName: String, npmPlatform: String, npmCommand: String) {
+    val executable = binaries.getExecutable(NativeBuildType.RELEASE).linkTaskProvider.flatMap { it.outputFile }
+    val resident = executable.map { it.parentFile.resolve(residentName) }
+    kotlinNativeNpmPublishing.stage.platforms.target(konanTarget) {
+        copy(resident, "bin/$residentName")
+    }
+
+    if (HostManager.host != konanTarget) return
+
+    fun archive(suffix: String) = tasks.named<PackKotlinNativeNpmPackageTask>("packKotlinNativeNpm${suffix}Package")
+        .flatMap { it.archiveFile }
+
     val targetName = name
     val taskSuffix = name.replaceFirstChar { it.uppercaseChar() }
     tasks.register<VerifyNpmPackage>("verifyNpm${taskSuffix}Package") {
         group = "verification"
-        description = "Packs, installs offline and verifies the $targetName npm runtime without publishing."
-        dependsOn("generateKotlinNativeNpmMainPackage", "generateKotlinNativeNpm${taskSuffix}Package")
-        mainPackageDirectory.set(layout.buildDirectory.dir("kotlinNativeNpmPublishing/main"))
-        toolReferenceDirectory.set(layout.projectDirectory.dir("docs/tools"))
-        platformPackageDirectory.set(layout.buildDirectory.dir("kotlinNativeNpmPublishing/platforms/${konanTarget.name}"))
+        description = "Installs and verifies the packed $targetName npm runtime offline."
+        mainArchive.set(archive("Main"))
+        platformArchive.set(archive(taskSuffix))
+        documentation.from("README.md", "README-zh-cn.md", "tools.md", fileTree("images"), fileTree("docs/tools") {
+            include("**/*.md")
+        })
         releasePlatforms.set(layout.projectDirectory.file(".github/release-platforms.json"))
-        executableFile.fileProvider(release.linkTaskProvider.flatMap { it.outputFile })
-        residentFile.fileProvider(release.linkTaskProvider.flatMap { it.outputFile }.map { it.parentFile.resolve(residentName) })
-        packageName.set("@czp3009/factorio-mcp")
+        executableFile.fileProvider(executable)
+        residentFile.fileProvider(resident)
+        packageName.set(kotlinNativeNpmPublishing.packageName)
         releaseVersion.set(project.version.toString())
         this.npmPlatform.set(npmPlatform)
         npmExecutable.set(npmCommand)
@@ -116,6 +128,7 @@ kotlin {
             includeDirs("$testDirectory/native")
         }
         binaries.executable { entryPoint = "com.hiczp.factorio.mcp.main" }
+        configureNpmPackage("libfactorio_mcp_resident.so", "linux-x64", "npm")
         if (HostManager.host == konanTarget) {
             // Kotlin/Native's sysroot does not search the host's system library directories.
             val pngLibraryDirectory = providers.exec {
@@ -134,7 +147,6 @@ kotlin {
                 }
             }
             registerHostChecks()
-            registerNpmVerification("libfactorio_mcp_resident.so", "linux-x64", "npm")
             val taskSuffix = name.replaceFirstChar { it.uppercaseChar() }
             val outputScope = "${HostManager.host.name}/$name"
             fun LinuxNativeBuild.configureToolchain() {
@@ -209,11 +221,11 @@ kotlin {
             includeDirs("$mainDirectory/native")
         }
         binaries.executable { entryPoint = "com.hiczp.factorio.mcp.main" }
+        configureNpmPackage("factorio_bridge.dll", "win32-x64", "npm.cmd")
 
         // These adapters execute host tools and require the Windows SDK.
         if (HostManager.host == konanTarget) {
             registerHostChecks()
-            registerNpmVerification("factorio_bridge.dll", "win32-x64", "npm.cmd")
             val taskSuffix = name.replaceFirstChar { it.uppercaseChar() }
             val outputScope = "${HostManager.host.name}/$name"
             val interop = compilations.getByName("main").cinterops.getByName("bridge")
@@ -323,43 +335,33 @@ tasks.named("check") { dependsOn(checkTestPackageBoundaries) }
 
 kotlinNativeNpmPublishing {
     packageName.set("@czp3009/factorio-mcp")
-    description.set("MCP server for observing and interacting with a running Factorio client.")
-    repository.set("https://github.com/czp3009/factorio-mcp")
-    homepage.set("https://github.com/czp3009/factorio-mcp")
-    keywords.addAll("factorio", "mcp", "kotlin-native")
-    access.set("public")
-    registry.set(providers.gradleProperty("npmRegistry"))
-    otp.set(providers.gradleProperty("npmOtp"))
+
+    metadata {
+        repository("https://github.com/czp3009/factorio-mcp")
+        homepage.set("https://github.com/czp3009/factorio-mcp")
+        main {
+            description.set("MCP server for observing and interacting with a running Factorio client.")
+            keywords.addAll("factorio", "mcp", "kotlin-native")
+        }
+        platforms {
+            description.set("Native runtime for @czp3009/factorio-mcp.")
+        }
+    }
+
     stage {
         main {
             readme()
-            copy(layout.projectDirectory.file("README-zh-cn.md"))
-            copy(layout.projectDirectory.file("tools.md"))
-            copy(layout.projectDirectory.dir("docs/tools"), "docs/tools")
-            copy(layout.projectDirectory.dir("images"))
+            copy("README-zh-cn.md")
+            copy("tools.md")
+            copy("docs/tools", "docs/tools")
+            copy("images")
         }
-        platforms {
-            linuxX64 {
-                val release = kotlin.targets.getByName<KotlinNativeTarget>("linuxX64")
-                    .binaries.getExecutable(NativeBuildType.RELEASE)
-                copy(
-                    release.linkTaskProvider.flatMap { it.outputFile }
-                    .map { it.parentFile.resolve("libfactorio_mcp_resident.so") },
-                    "bin/libfactorio_mcp_resident.so"
-                )
-            }
-            mingwX64 {
-                val release =
-                    kotlin.targets.getByName<KotlinNativeTarget>("mingwX64")
-                        .binaries.getExecutable(NativeBuildType.RELEASE)
-                copy(
-                    release.linkTaskProvider
-                        .flatMap { it.outputFile }
-                        .map { it.parentFile.resolve("factorio_bridge.dll") },
-                    "bin/factorio_bridge.dll",
-                )
-            }
-        }
+    }
+
+    publish {
+        access.set("public")
+        registry.set(providers.gradleProperty("npmRegistry"))
+        otp.set(providers.gradleProperty("npmOtp"))
     }
 }
 

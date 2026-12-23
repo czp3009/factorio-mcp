@@ -165,7 +165,9 @@ jobs:
         if: inputs.npm
         with:
           name: npm-runtime-${{ matrix.id }}
-          path: build/reports/npm/${{ matrix.target }}/platform/*.tgz
+          path: |
+            build/kotlinNativeNpmPublishing/tarballs/*.tgz
+            !build/kotlinNativeNpmPublishing/tarballs/main.tgz
           if-no-files-found: error
           retention-days: 7
 
@@ -173,7 +175,7 @@ jobs:
         if: inputs.npm && runner.os == 'Linux'
         with:
           name: npm-main
-          path: build/reports/npm/${{ matrix.target }}/main/*.tgz
+          path: build/kotlinNativeNpmPublishing/tarballs/main.tgz
           if-no-files-found: error
           retention-days: 7
 
@@ -193,6 +195,5 @@ jobs:
             build/reports/npm/${{ matrix.target }}/*.stderr
             build/reports/npm/${{ matrix.target }}/*.jsonl
             build/reports/npm/${{ matrix.target }}/*.txt
-            build/reports/npm/${{ matrix.target }}/*/pack.json*
           if-no-files-found: ignore
           retention-days: 7

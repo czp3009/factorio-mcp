@@ -1,23 +1,24 @@
 package com.hiczp.factorio.mcp.buildlogic
 
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.ArchiveOperations
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.ProjectLayout
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -34,17 +35,23 @@ abstract class VerifyNpmPackage : DefaultTask() {
     @get:Inject
     abstract val fileSystemOperations: FileSystemOperations
 
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val mainPackageDirectory: DirectoryProperty
+    @get:Inject
+    abstract val archives: ArchiveOperations
 
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val toolReferenceDirectory: DirectoryProperty
+    @get:Inject
+    abstract val layout: ProjectLayout
 
-    @get:InputDirectory
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val mainArchive: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val platformArchive: RegularFileProperty
+
+    @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val platformPackageDirectory: DirectoryProperty
+    abstract val documentation: ConfigurableFileCollection
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -91,29 +98,17 @@ abstract class VerifyNpmPackage : DefaultTask() {
                 "NPM_CONFIG_CACHE" to workspace.resolve("cache").path,
                 "NPM_CONFIG_OFFLINE" to "true",
             )
-            val main = mainPackageDirectory.get().asFile
-            val platform = platformPackageDirectory.get().asFile
-            val mainMetadata = metadata(main)
-            val platformMetadata = metadata(platform)
+            val main = mainArchive.get().asFile
+            val platform = platformArchive.get().asFile
+            val docs = documentation.files.associateBy { it.relativeTo(layout.projectDirectory.asFile).invariantSeparatorsPath }
+            check(docs.keys.any { it.startsWith("docs/tools/") }) { "No tool reference pages found" }
+            val mainMetadata = verifyArchive(main, "bin/factorio-mcp.js", docs.keys)
+            val platformMetadata = verifyArchive(
+                platform,
+                "bin/${executableFile.get().asFile.name}",
+                setOf("bin/${residentFile.get().asFile.name}"),
+            )
             validateMetadata(mainMetadata, platformMetadata)
-            val mainArchive = pack(main, report.resolve("main"), environment)
-            val platformArchive = pack(platform, report.resolve("platform"), environment)
-            val files = packedFiles(platformArchive.second)
-            check(files == setOf("package.json", "bin/${executableFile.get().asFile.name}", "bin/${residentFile.get().asFile.name}")) {
-                "Unexpected native package contents: $files"
-            }
-            val mainFiles = packedFiles(mainArchive.second)
-            val reference = toolReferenceDirectory.get().asFile
-            val pages = reference.walkTopDown()
-                .filter { it.isFile && it.extension == "md" }
-                .map { "docs/tools/${it.relativeTo(reference).invariantSeparatorsPath}" }
-                .toSet()
-            check(pages.isNotEmpty()) { "No tool reference pages found in $reference" }
-            val expected = setOf("package.json", "bin/factorio-mcp.js", "README.md", "README-zh-cn.md", "tools.md") + pages
-            val actual = mainFiles.filterNot { it.startsWith("images/") }.toSet()
-            check(actual == expected) {
-                "Launcher contents differ. Missing: ${expected - actual}. Unexpected: ${actual - expected}"
-            }
 
             val consumer = workspace.resolve("consumer").apply { mkdirs() }
             consumer.resolve("package.json").writeText(buildJsonObject { put("private", true) }.toString())
@@ -122,26 +117,20 @@ abstract class VerifyNpmPackage : DefaultTask() {
                 environment,
                 report.resolve("install.log"),
                 npmExecutable.get(), "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
-                "--package-lock=false", mainArchive.first.path, platformArchive.first.path,
+                "--package-lock=false", main.path, platform.path,
             )
             val installedMain = consumer.resolve("node_modules/${packageName.get()}")
             val installedPlatform = consumer.resolve("node_modules/${platformMetadata.string("name")}")
             check(metadata(installedMain) == mainMetadata && metadata(installedPlatform) == platformMetadata) {
                 "The installed manifests differ from the unmodified package manifests"
             }
+            docs.forEach { (path, source) -> checkInstalledFile(source, installedMain.resolve(path)) }
             for (source in listOf(executableFile.get().asFile, residentFile.get().asFile)) {
-                val installed = installedPlatform.resolve("bin/${source.name}")
-                check(Files.mismatch(source.toPath(), installed.toPath()) == -1L) {
-                    "Installed ${source.name} differs from the release build"
-                }
+                checkInstalledFile(source, installedPlatform.resolve("bin/${source.name}"))
             }
             val installedBinary = installedPlatform.resolve(platformMetadata.getValue("kotlinNativeNpmPublishing").jsonObject.string("binary"))
             if (!npmPlatform.get().startsWith("win32-")) {
                 check(Files.isExecutable(installedBinary.toPath())) { "Installed native binary lost execute permission" }
-                val mode = platformArchive.second.getValue("files").jsonArray.single {
-                    it.jsonObject.string("path") == "bin/${executableFile.get().asFile.name}"
-                }.jsonObject.getValue("mode").jsonPrimitive.int
-                check(mode and 0b001001001 != 0) { "Tarball native binary has no executable permission" }
             }
             val commandShim = consumer.resolve("node_modules/.bin/factorio-mcp" + if (npmPlatform.get().startsWith("win32-")) ".cmd" else "")
             check(commandShim.isFile) { "npm did not install the factorio-mcp command" }
@@ -179,28 +168,34 @@ abstract class VerifyNpmPackage : DefaultTask() {
         check(platform.getValue("kotlinNativeNpmPublishing").jsonObject.string("binary") == "bin/${executableFile.get().asFile.name}")
     }
 
-    private fun pack(directory: File, destination: File, environment: Map<String, String>): Pair<File, JsonObject> {
-        destination.mkdirs()
-        val output = destination.resolve("pack.json")
-        command(directory, environment, output, npmExecutable.get(), "pack", "--offline", "--ignore-scripts", "--json", "--pack-destination", destination.path)
-        val result = Json.parseToJsonElement(output.readText())
-        val entries = when (result) {
-            is JsonArray -> result.toList()
-            is JsonObject -> result.map { (name, entry) ->
-                check(entry.jsonObject.string("name") == name) { "npm pack returned a mismatched package key" }
-                entry
+    private fun verifyArchive(archive: File, executable: String, resources: Set<String>): JsonObject {
+        val expected = resources + setOf(executable, "package.json")
+        val actual = mutableSetOf<String>()
+        var manifest: JsonObject? = null
+        archives.tarTree(archive).visit {
+            if (isDirectory) return@visit
+            check(path.startsWith("package/")) { "Unexpected entry in $archive: $path" }
+            val entry = path.removePrefix("package/")
+            check(actual.add(entry)) { "Duplicate entry in $archive: $entry" }
+            val mode = permissions.toUnixNumeric().toString(8)
+            check(mode == if (entry == executable) "755" else "644") {
+                "Unexpected permissions in $archive: $entry has mode $mode"
             }
-            else -> error("Unsupported npm pack response: $result")
+            if (entry == "package.json") {
+                manifest = open().bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject }
+            }
         }
-        val packed = entries.single().jsonObject
-        check(packed.string("name") == metadata(directory).string("name") && packed.string("version") == releaseVersion.get())
-        val archive = destination.resolve(packed.string("filename"))
-        check(archive.isFile && archive.length() > 0)
-        return archive to packed
+        check(actual == expected) {
+            "$archive contents differ. Missing: ${expected - actual}. Unexpected: ${actual - expected}"
+        }
+        return checkNotNull(manifest)
     }
 
-    private fun packedFiles(packed: JsonObject) =
-        packed.getValue("files").jsonArray.map { it.jsonObject.string("path") }.toSet()
+    private fun checkInstalledFile(source: File, installed: File) {
+        check(Files.mismatch(source.toPath(), installed.toPath()) == -1L) {
+            "Installed $installed differs from $source"
+        }
+    }
 
     private fun command(directory: File, environment: Map<String, String>, output: File, vararg args: String) {
         val process = ProcessBuilder(args.toList()).directory(directory).apply {

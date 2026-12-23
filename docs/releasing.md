@@ -18,36 +18,62 @@ with read-only permissions. It cannot publish. A newer check for the same ref ca
 3. Confirm that the selected commit includes the intended source, version and documentation.
    Check existing tags, releases and package versions before starting a run.
 
+## Configure npm trusted publishing
+
+Before switching to trusted publishing, create the `npm`
+[GitHub environment](https://github.com/czp3009/factorio-mcp/settings/environments).
+Restrict deployments to `master` and any release tags you explicitly trust. Only the npm job uses
+this environment and requests `id-token: write`. It runs on a GitHub-hosted runner and uses the npm
+CLI's built-in OIDC authentication. No npm secret is required.
+
+In **Settings > Trusted publishing** on npm, add a GitHub Actions publisher separately for
+`@czp3009/factorio-mcp`, `@czp3009/factorio-mcp-linux_x64` and `@czp3009/factorio-mcp-mingw_x64`.
+Use these settings for each package, including any new platform package.
+
+| Field | Value |
+|---|---|
+| Organization or user | `czp3009` |
+| Repository | `factorio-mcp` |
+| Workflow filename | `release.yml` |
+| Environment name | `npm` |
+| Allowed actions | Enable direct `npm publish`. Separate `npm dist-tag` access is unnecessary. |
+
+Create the connections when ready to publish. Each new connection
+[expires after two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry)
+unless it has published successfully. After confirming publication of all packages, remove the old
+GitHub secret and revoke the corresponding npm token. Consider disabling token-based publishing
+in each package's settings.
+
 ## Choose a destination
 
-Open **Actions**, pick an entry point and use **Run workflow** to select a branch or tag.
-The entry point must exist on the default branch for manual dispatch.
+Open **Actions > Release > Run workflow**, select the branch or tag and choose a destination.
+The [release workflow](../.github/workflows/release.yml) must exist on the default branch.
+For npm, choose a ref permitted by the `npm` environment.
 
-| Workflow | Publication | Required access |
-|---|---|---|
-| [github-release](../.github/workflows/github-release.yml) | One GitHub Release with a ZIP per platform | Repository policies must permit release and tag creation with `GITHUB_TOKEN`. |
-| [npm-release](../.github/workflows/npm-release.yml) | All enabled platform packages followed by the launcher | Configure the `NPM_TOKEN` repository secret. |
-| [all-release](../.github/workflows/all-release.yml) | Both destinations from one build | Both sets of permissions. |
+| Destination | Publication |
+|---|---|
+| `github` (default) | Create a GitHub Release with a ZIP per platform. |
+| `npm` | Publish the enabled platform packages followed by the launcher. |
+| `all` | Publish to both destinations from one build. |
 
-For npm, use credentials that allow unattended publication of `@czp3009/factorio-mcp`,
-`@czp3009/factorio-mcp-linux_x64` and `@czp3009/factorio-mcp-mingw_x64`. The workflow checks the
-secret's presence before building. Only the registry can confirm publication access.
-The GitHub-only workflow needs no npm credentials. Only the GitHub publication job uses
-`contents: write`. The other jobs retain read-only repository permissions.
+Only the GitHub Release job requests `contents: write`. Repository policies must allow
+`GITHUB_TOKEN` to create releases and tags.
 
 ## Verify the handoff
 
-The shared [release workflow](../.github/workflows/release.yml) calls the
-[build workflow](../.github/workflows/build.yml). Each enabled host runs `build` and the
+The release workflow calls the [build workflow](../.github/workflows/build.yml).
+Each enabled host runs `build` and the
 corresponding `verifyNpm<target>Package` together on its own runner. Runners can work in parallel.
 For a failed build, inspect its test artifact, including Gradle, CTest, stdio and npm reports.
 The workflow retains reports for seven days. A cache miss downloads dependencies without
 changing which checks run.
 
 Each runner supplies a release executable and adjacent library from
-`build/bin/<target>/releaseExecutable/` plus its verified platform tarball. The Linux runner also
-supplies the verified launcher. Publication starts after all enabled builds succeed and reuses
-these artifacts without rebuilding. Check each requested destination independently.
+`build/bin/<target>/releaseExecutable/` plus its verified platform tarball from
+`build/kotlinNativeNpmPublishing/tarballs/`. The Linux runner also supplies the verified `main.tgz`.
+Publication starts after all enabled builds succeed and reuses the plugin's archives unchanged.
+Packing the staging directories again would discard the verified archive permissions.
+Check each requested destination independently.
 
 - **GitHub**. The workflow preserves permissions through intermediate TAR files and uploads
   `factorio-mcp-<version>-<platform>.zip` archives. Tag `v<version>` must resolve to the selected
@@ -61,7 +87,7 @@ these artifacts without rebuilding. Check each requested destination independent
 
 ## Recover from a failed publication
 
-The three entry points share a concurrency group. A newer pending request can replace an older
+All destinations share a concurrency group. A newer pending request can replace an older
 pending request while the active publication continues. Check the selected ref and logs before
 queueing another run.
 
